@@ -1,0 +1,19 @@
+# Local Postgres. Production is Neon; this is what you develop against.
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: shortlist
+      POSTGRES_PASSWORD: shortlist
+      POSTGRES_DB: shortlist
+    ports: ["5432:5432"]
+    volumes:
+      - shortlist-pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U shortlist"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  shortlist-pg:

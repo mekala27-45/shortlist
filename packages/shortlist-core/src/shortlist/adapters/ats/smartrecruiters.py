@@ -112,7 +112,7 @@ class SmartRecruitersAdapter(AtsAdapter):
             self.record_error("incomplete_posting", "posting has no name or no id", target=token)
             return None
 
-        sections = dig(merged, "jobAd", "sections", default={}) or {}
+        sections: dict[str, Any] = dig(merged, "jobAd", "sections", default={}) or {}
         description = join_sections(
             dig(sections, "companyDescription", "text"),
             dig(sections, "jobDescription", "text"),
@@ -120,7 +120,8 @@ class SmartRecruitersAdapter(AtsAdapter):
             dig(sections, "additionalInformation", "text"),
         )
 
-        location = merged.get("location") if isinstance(merged.get("location"), dict) else {}
+        raw_location = merged.get("location")
+        location: dict[str, Any] = raw_location if isinstance(raw_location, dict) else {}
         location_raw = (
             ", ".join(
                 p

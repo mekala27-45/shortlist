@@ -21,6 +21,7 @@ automatically extends the block list.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from urllib.parse import urlparse
 
@@ -29,6 +30,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from shortlist.adapters.ats import (
     AshbyAdapter,
+    AtsAdapter,
     AtsTarget,
     GreenhouseAdapter,
     LeverAdapter,
@@ -49,7 +51,12 @@ from shortlist.settings import Settings, get_settings
 
 log = get_logger(__name__)
 
-_ATS_ADAPTERS = {
+# Typed as a factory rather than as ``type[AtsAdapter]``: every value is a
+# concrete subclass, and the base class is abstract, so the class form does not
+# type check even though it is exactly what these are.
+AtsAdapterFactory = Callable[..., AtsAdapter]
+
+_ATS_ADAPTERS: dict[AtsVendor, AtsAdapterFactory] = {
     AtsVendor.GREENHOUSE: GreenhouseAdapter,
     AtsVendor.LEVER: LeverAdapter,
     AtsVendor.ASHBY: AshbyAdapter,
@@ -93,9 +100,7 @@ class EnrichmentStats:
     blocked_hosts: list[str] = field(default_factory=list)
 
 
-def match_on_board(
-    title: str, board: dict[str, RawPosting]
-) -> tuple[RawPosting | None, str]:
+def match_on_board(title: str, board: dict[str, RawPosting]) -> tuple[RawPosting | None, str]:
     """Find the board posting an alert email was describing.
 
     Exact title key first. Failing that, a board title whose words are a strict
@@ -115,11 +120,7 @@ def match_on_board(
     if len(words) < 2:
         return None, "title too short to match on"
 
-    candidates = [
-        posting
-        for board_key, posting in board.items()
-        if words < set(board_key.split())
-    ]
+    candidates = [posting for board_key, posting in board.items() if words < set(board_key.split())]
     if len(candidates) == 1:
         return candidates[0], "subset"
     if len(candidates) > 1:
@@ -249,12 +250,12 @@ class PartialEnricher:
         if cache_key in self._board_cache:
             return self._board_cache[cache_key]
 
-        adapter_class = _ATS_ADAPTERS.get(vendor)
-        if adapter_class is None:
+        adapter_factory = _ATS_ADAPTERS.get(vendor)
+        if adapter_factory is None:
             self._board_cache[cache_key] = {}
             return {}
 
-        adapter = adapter_class(
+        adapter = adapter_factory(
             [AtsTarget(company=company, token=token)],
             settings=self.settings,
             transport=self.transport,

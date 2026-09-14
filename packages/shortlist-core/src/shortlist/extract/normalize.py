@@ -14,9 +14,7 @@ from shortlist.extract.vocabulary import SkillVocabulary
 from shortlist.schema.requirements import KNOWN_DOMAIN_TAGS, KNOWN_RED_FLAGS, Requirements
 
 
-def normalize_requirements(
-    requirements: Requirements, vocabulary: SkillVocabulary
-) -> Requirements:
+def normalize_requirements(requirements: Requirements, vocabulary: SkillVocabulary) -> Requirements:
     """Canonical skill ids, closed vocabularies, unknown terms preserved.
 
     Idempotent: running it twice is the same as running it once, because a

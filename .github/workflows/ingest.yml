@@ -1,0 +1,130 @@
+# The ingestion run.
+#
+# Every four hours, which is the interval that matters: the advantage this
+# system has over refreshing a job board by hand is that a direct ATS API
+# returns a posting the same hour it goes live, and a daily run throws that
+# away. It costs a few minutes of runner time per run.
+#
+# Nothing here applies to a job. The run ingests, scores and prepares; a human
+# opens the dashboard and clicks submit.
+
+name: ingest
+
+on:
+  schedule:
+    # Every four hours at ten past, to stay off the top of the hour when every
+    # other cron on the platform fires and rate limits are tightest.
+    - cron: "10 */4 * * *"
+  workflow_dispatch:
+    inputs:
+      trigger:
+        description: Label recorded on the run
+        required: false
+        default: manual
+
+concurrency:
+  # Two ingestion runs against one database would race on the dedupe upserts and
+  # would double-count the missed-run counters that drive closed detection.
+  group: ingest
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  ingest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      SHORTLIST_ENV: production
+      SHORTLIST_LOG_JSON: "true"
+      SHORTLIST_DATABASE_URL: ${{ secrets.SHORTLIST_DATABASE_URL }}
+      SHORTLIST_CONTACT_EMAIL: ${{ secrets.SHORTLIST_CONTACT_EMAIL }}
+      SHORTLIST_ANTHROPIC_API_KEY: ${{ secrets.SHORTLIST_ANTHROPIC_API_KEY }}
+      SHORTLIST_ADZUNA_APP_ID: ${{ secrets.SHORTLIST_ADZUNA_APP_ID }}
+      SHORTLIST_ADZUNA_APP_KEY: ${{ secrets.SHORTLIST_ADZUNA_APP_KEY }}
+      SHORTLIST_JSEARCH_RAPIDAPI_KEY: ${{ secrets.SHORTLIST_JSEARCH_RAPIDAPI_KEY }}
+      SHORTLIST_USAJOBS_API_KEY: ${{ secrets.SHORTLIST_USAJOBS_API_KEY }}
+      SHORTLIST_USAJOBS_USER_AGENT_EMAIL: ${{ secrets.SHORTLIST_USAJOBS_USER_AGENT_EMAIL }}
+      SHORTLIST_GMAIL_CLIENT_SECRET_FILE: ${{ github.workspace }}/.secrets/gmail_client.json
+      SHORTLIST_GMAIL_TOKEN_FILE: ${{ github.workspace }}/.secrets/gmail_token.json
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          version: "0.8.17"
+          enable-cache: true
+
+      - run: uv sync --frozen --no-dev
+
+      - name: write the Gmail credentials from secrets
+        # Written to a path outside the repository tree and removed at the end
+        # of the job, whether or not the run succeeded.
+        run: |
+          mkdir -p .secrets
+          printf '%s' '${{ secrets.SHORTLIST_GMAIL_CLIENT_SECRET }}' > .secrets/gmail_client.json
+          printf '%s' '${{ secrets.SHORTLIST_GMAIL_TOKEN }}' > .secrets/gmail_token.json
+          chmod 600 .secrets/*
+
+      - name: apply migrations
+        run: uv run alembic upgrade head
+
+      - name: seed the watchlist from config
+        run: uv run shortlist seed
+
+      - name: resolve any company that has no cached ATS answer
+        # The cache means this is nearly free on most runs. It re-probes only
+        # companies whose entry has expired, and never re-probes one whose
+        # last answer was inconclusive rather than a genuine miss.
+        run: uv run shortlist resolve-ats
+
+      - name: ingest
+        run: uv run shortlist ingest --trigger "${{ inputs.trigger || 'schedule' }}" --json-report run-report.json
+
+      - name: summarise the run in the job log
+        if: always()
+        run: |
+          if [ -f run-report.json ]; then
+            python - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json, pathlib
+          r = json.loads(pathlib.Path("run-report.json").read_text())
+          print(f"## Run {r['run_id']} · {r['status']} · {r['duration_seconds']}s\n")
+          print(f"- raw {r['raw_postings']}, unique {r['unique_postings']}, new {r['new_postings']}, merged {r['merged_postings']}")
+          print(f"- filtered {r['filtered']}, scored {r['scored']}, closed {r['closed_postings']}\n")
+          bands = r.get("band_counts") or {}
+          if bands:
+              print("| band | count |\n| --- | --- |")
+              for band in ("tier_a", "tier_b", "tier_c", "archive"):
+                  print(f"| {band} | {bands.get(band, 0)} |")
+          failed = [a for a in r["adapters"] if a["outcome"] == "failed"]
+          if failed:
+              print("\n### Adapters that failed\n")
+              for a in failed:
+                  print(f"- `{a['adapter']}` · {a['error_count']} errors")
+          PY
+          fi
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: run-report-${{ github.run_id }}
+          path: run-report.json
+          retention-days: 30
+
+      - name: fail the job when every adapter failed
+        # A partial run is normal: sources go down. A run where nothing
+        # succeeded means something changed here, and it should page.
+        if: always()
+        run: |
+          test -f run-report.json || exit 1
+          python -c "
+          import json, sys
+          r = json.load(open('run-report.json'))
+          if r['status'] == 'failed':
+              sys.exit('every adapter failed; check the report artifact')
+          "
+
+      - name: remove the credentials
+        if: always()
+        run: rm -rf .secrets

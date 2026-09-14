@@ -10,8 +10,9 @@ import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import desc, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlmodel import col
 
 from shortlist.api.deps import get_session
 from shortlist.api.mappers import to_run
@@ -29,7 +30,9 @@ async def list_runs(
     rows = (
         (
             await session.execute(
-                select(IngestionRunRow).order_by(desc(IngestionRunRow.started_at)).limit(limit)
+                select(IngestionRunRow)
+                .order_by(col(IngestionRunRow.started_at).desc())
+                .limit(limit)
             )
         )
         .scalars()
@@ -40,7 +43,7 @@ async def list_runs(
     adapters = (
         (
             await session.execute(
-                select(AdapterRunRow).where(AdapterRunRow.run_id.in_([r.id for r in rows]))
+                select(AdapterRunRow).where(col(AdapterRunRow.run_id).in_([r.id for r in rows]))
             )
         )
         .scalars()
@@ -61,7 +64,7 @@ async def run_detail(
     if row is None:
         raise HTTPException(status_code=404, detail="no run with that id")
     adapters = (
-        (await session.execute(select(AdapterRunRow).where(AdapterRunRow.run_id == run_id)))
+        (await session.execute(select(AdapterRunRow).where(col(AdapterRunRow.run_id) == run_id)))
         .scalars()
         .all()
     )

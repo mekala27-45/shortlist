@@ -30,6 +30,7 @@ import httpx
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlmodel import col
 
 from shortlist.adapters.http import HttpClient, HttpError
 from shortlist.adapters.ratelimit import RateLimitPolicy
@@ -172,7 +173,7 @@ class AtsResolver:
         normalized = normalize_company(company)
         row = (
             await self.session.execute(
-                select(CompanyAtsRow).where(CompanyAtsRow.company_normalized == normalized)
+                select(CompanyAtsRow).where(col(CompanyAtsRow.company_normalized) == normalized)
             )
         ).scalar_one_or_none()
         if row is None:
@@ -325,8 +326,8 @@ class AtsResolver:
             (
                 await self.session.execute(
                     select(CompanyAtsRow).where(
-                        CompanyAtsRow.resolved.is_(True),
-                        CompanyAtsRow.ats_vendor == vendor.value,
+                        col(CompanyAtsRow.resolved).is_(True),
+                        col(CompanyAtsRow.ats_vendor) == vendor.value,
                     )
                 )
             )
@@ -345,8 +346,8 @@ class AtsResolver:
             (
                 await self.session.execute(
                     select(CompanyAtsRow).where(
-                        CompanyAtsRow.resolved.is_(False),
-                        CompanyAtsRow.careers_url.is_not(None),
+                        col(CompanyAtsRow.resolved).is_(False),
+                        col(CompanyAtsRow.careers_url).is_not(None),
                     )
                 )
             )

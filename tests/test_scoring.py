@@ -21,7 +21,7 @@ from shortlist.extract.providers import VocabularyExtractor
 from shortlist.extract.vocabulary import load_vocabulary
 from shortlist.normalize.posting import normalize_posting
 from shortlist.schema.canonical import JobPosting
-from shortlist.schema.enums import ScoreBand, Seniority, SourceTier, SponsorshipStatement
+from shortlist.schema.enums import ScoreBand, SourceTier
 from shortlist.schema.raw import RawPosting
 from shortlist.schema.requirements import Requirements
 from shortlist.score.candidate import load_candidate
@@ -77,7 +77,9 @@ def _build(entry: dict[str, Any]) -> RawPosting:
     )
 
 
-def _score_set(entries: list[dict[str, Any]], parts: dict[str, Any]) -> list[tuple[dict[str, Any], JobPosting, str]]:
+def _score_set(
+    entries: list[dict[str, Any]], parts: dict[str, Any]
+) -> list[tuple[dict[str, Any], JobPosting, str]]:
     """Score the whole set the way the pipeline does: filter, then calibrate, then score.
 
     The semantic component ranks a posting inside a distribution. Scoring one
@@ -233,7 +235,7 @@ def _posting(**kwargs: Any) -> JobPosting:
         "posted_at": NOW - timedelta(days=3),
     }
     base.update(kwargs)
-    return normalize_posting(RawPosting(**base), now=NOW)  # type: ignore[arg-type]
+    return normalize_posting(RawPosting(**base), now=NOW)
 
 
 def _inputs(parts: dict[str, Any], **overrides: Any) -> ScoringInputs:
@@ -261,7 +263,8 @@ def test_scorer_receives_canonical_skill_ids_not_labels(scoring_parts: dict[str,
     assert posting.requirements.required_skills == ["python", "sql", "pytorch"]
 
     component = next(
-        c for c in score_posting(posting, _inputs(scoring_parts)).components
+        c
+        for c in score_posting(posting, _inputs(scoring_parts)).components
         if c.name == "skill_coverage"
     )
     assert component.points > 0
@@ -304,7 +307,8 @@ def test_skill_coverage_falls_back_to_neutral_when_extraction_found_almost_nothi
     posting = _posting()
     posting.requirements = Requirements(required_skills=["python"])
     component = next(
-        c for c in score_posting(posting, _inputs(scoring_parts)).components
+        c
+        for c in score_posting(posting, _inputs(scoring_parts)).components
         if c.name == "skill_coverage"
     )
     assert "neutral" in component.detail
@@ -315,7 +319,8 @@ def test_seniority_is_a_curve_not_a_cliff(scoring_parts: dict[str, Any]) -> None
         posting = _posting()
         posting.requirements = Requirements(min_years_experience=years)
         return next(
-            c for c in score_posting(posting, _inputs(scoring_parts)).components
+            c
+            for c in score_posting(posting, _inputs(scoring_parts)).components
             if c.name == "seniority_fit"
         ).points
 
@@ -329,10 +334,14 @@ def test_a_phd_gated_research_title_is_penalised(scoring_parts: dict[str, Any]) 
     for p in (plain, gated):
         p.requirements = Requirements(required_skills=["python", "pytorch", "sql"])
     plain_points = next(
-        c for c in score_posting(plain, _inputs(scoring_parts)).components if c.name == "title_match"
+        c
+        for c in score_posting(plain, _inputs(scoring_parts)).components
+        if c.name == "title_match"
     ).points
     gated_points = next(
-        c for c in score_posting(gated, _inputs(scoring_parts)).components if c.name == "title_match"
+        c
+        for c in score_posting(gated, _inputs(scoring_parts)).components
+        if c.name == "title_match"
     ).points
     assert gated_points < plain_points
 

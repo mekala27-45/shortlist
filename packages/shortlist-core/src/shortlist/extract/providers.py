@@ -23,7 +23,7 @@ from __future__ import annotations
 import abc
 import re
 from dataclasses import dataclass
-from typing import Any
+from typing import TYPE_CHECKING, Any, cast
 
 from shortlist.extract.prompt import PROMPT_VERSION, SYSTEM_PROMPT, build_user_prompt
 from shortlist.extract.vocabulary import SkillVocabulary
@@ -52,6 +52,10 @@ class ExtractionProvider(abc.ABC):
     async def extract(
         self, *, title: str, company: str, location: str, description: str
     ) -> ExtractionOutput: ...
+
+
+if TYPE_CHECKING:  # pragma: no cover - typing only
+    from anthropic.types import ToolUseBlock
 
 
 class AnthropicExtractor(ExtractionProvider):
@@ -101,8 +105,11 @@ class AnthropicExtractor(ExtractionProvider):
             model=self.model,
             max_tokens=2000,
             system=SYSTEM_PROMPT,
-            tools=[self.tool_schema()],
-            tool_choice={"type": "tool", "name": self.TOOL_NAME},
+            # The SDK types these as its own TypedDicts. The schema is
+            # generated from the Pydantic model and validated by the API, so the
+            # cast marks the boundary rather than hiding a shape mismatch.
+            tools=cast("Any", [self.tool_schema()]),
+            tool_choice=cast("Any", {"type": "tool", "name": self.TOOL_NAME}),
             messages=[
                 {
                     "role": "user",
@@ -114,8 +121,10 @@ class AnthropicExtractor(ExtractionProvider):
         )
         payload: dict[str, Any] | None = None
         for block in message.content:
-            if getattr(block, "type", None) == "tool_use" and block.name == self.TOOL_NAME:
-                payload = dict(block.input)
+            # A response can carry thinking and text blocks alongside the tool
+            # call, so narrow by type rather than assuming a position.
+            if isinstance(block, ToolUseBlock) and block.name == self.TOOL_NAME:
+                payload = dict(cast("dict[str, Any]", block.input))
                 break
         if payload is None:
             msg = "the model returned no tool_use block"
@@ -228,7 +237,13 @@ _DOMAIN_HINTS: dict[str, tuple[str, ...]] = {
     "platform": ("ml platform", "platform team", "internal platform", "developer platform"),
     "mlops": ("mlops", "model deployment", "model registry", "ml lifecycle", "ml infrastructure"),
     "infra": ("infrastructure", "kubernetes", "terraform", "reliability", "distributed systems"),
-    "vision": ("computer vision", "image", "video", "object detection"),
+    "vision": (
+        "computer vision",
+        "image classification",
+        "image segmentation",
+        "object detection",
+        "video understanding",
+    ),
     "fraud": ("fraud", "abuse", "risk scoring", "anti-money laundering"),
     "healthcare": ("healthcare", "clinical", "patient", "hipaa", "ehr"),
     "retail": ("retail", "e-commerce", "ecommerce", "merchandising", "catalog"),
@@ -257,25 +272,143 @@ _TECH_TERM = re.compile(
 # Words that pass the shape test and carry no technology meaning.
 _TECH_STOPWORDS: frozenset[str] = frozenset(
     {
-        "the", "we", "you", "our", "your", "this", "that", "and", "or", "in", "on",
-        "at", "to", "of", "for", "with", "as", "is", "are", "be", "will", "a", "an",
-        "experience", "years", "team", "teams", "work", "working", "role", "roles",
-        "job", "position", "company", "candidate", "candidates", "requirements",
-        "responsibilities", "qualifications", "preferred", "required", "plus",
-        "bonus", "nice", "have", "strong", "ability", "skills", "knowledge",
-        "understanding", "familiarity", "proficiency", "expertise", "degree",
-        "bachelor", "bachelors", "master", "masters", "phd", "science", "computer",
-        "engineering", "engineer", "engineers", "senior", "staff", "principal",
-        "manager", "director", "us", "usa", "united", "states", "remote", "hybrid",
-        "onsite", "full", "time", "part", "new", "york", "san", "francisco",
-        "development", "production", "systems", "system", "data", "software",
-        "machine", "learning", "models", "model", "what", "who", "how",
-        "please", "apply", "equal", "opportunity", "employer", "benefits", "health",
-        "salary", "range", "base", "compensation", "equity", "about",
-        "hiring", "looking", "join", "build", "building", "design", "designing",
-        "own", "owns", "drive", "partner", "cross", "functional", "stakeholders",
-        "week", "weeks", "day", "days", "month", "months", "year", "annual",
-        "inference", "server", "service", "services", "platform", "pipelines",
+        "the",
+        "we",
+        "you",
+        "our",
+        "your",
+        "this",
+        "that",
+        "and",
+        "or",
+        "in",
+        "on",
+        "at",
+        "to",
+        "of",
+        "for",
+        "with",
+        "as",
+        "is",
+        "are",
+        "be",
+        "will",
+        "a",
+        "an",
+        "experience",
+        "years",
+        "team",
+        "teams",
+        "work",
+        "working",
+        "role",
+        "roles",
+        "job",
+        "position",
+        "company",
+        "candidate",
+        "candidates",
+        "requirements",
+        "responsibilities",
+        "qualifications",
+        "preferred",
+        "required",
+        "plus",
+        "bonus",
+        "nice",
+        "have",
+        "strong",
+        "ability",
+        "skills",
+        "knowledge",
+        "understanding",
+        "familiarity",
+        "proficiency",
+        "expertise",
+        "degree",
+        "bachelor",
+        "bachelors",
+        "master",
+        "masters",
+        "phd",
+        "science",
+        "computer",
+        "engineering",
+        "engineer",
+        "engineers",
+        "senior",
+        "staff",
+        "principal",
+        "manager",
+        "director",
+        "us",
+        "usa",
+        "united",
+        "states",
+        "remote",
+        "hybrid",
+        "onsite",
+        "full",
+        "time",
+        "part",
+        "new",
+        "york",
+        "san",
+        "francisco",
+        "development",
+        "production",
+        "systems",
+        "system",
+        "data",
+        "software",
+        "machine",
+        "learning",
+        "models",
+        "model",
+        "what",
+        "who",
+        "how",
+        "please",
+        "apply",
+        "equal",
+        "opportunity",
+        "employer",
+        "benefits",
+        "health",
+        "salary",
+        "range",
+        "base",
+        "compensation",
+        "equity",
+        "about",
+        "hiring",
+        "looking",
+        "join",
+        "build",
+        "building",
+        "design",
+        "designing",
+        "own",
+        "owns",
+        "drive",
+        "partner",
+        "cross",
+        "functional",
+        "stakeholders",
+        "week",
+        "weeks",
+        "day",
+        "days",
+        "month",
+        "months",
+        "year",
+        "annual",
+        "inference",
+        "server",
+        "service",
+        "services",
+        "platform",
+        "pipelines",
     }
 )
 MAX_UNKNOWN_TERMS = 12
@@ -420,11 +553,18 @@ def _degree(text: str) -> str | None:
 
 
 def _domains(text: str) -> list[str]:
+    """Domain tags whose cue phrases appear as whole words.
+
+    Matched on word boundaries, not as substrings. "Docker images" is not
+    computer vision, and a substring match tags it as such on every posting
+    that mentions a container.
+    """
     lowered = text.casefold()
     found = [
         tag
         for tag, hints in _DOMAIN_HINTS.items()
-        if tag in KNOWN_DOMAIN_TAGS and any(h in lowered for h in hints)
+        if tag in KNOWN_DOMAIN_TAGS
+        and any(re.search(rf"(?<![a-z]){re.escape(h)}(?![a-z])", lowered) for h in hints)
     ]
     return found[:8]
 

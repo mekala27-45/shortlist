@@ -67,6 +67,8 @@ class Adapter(abc.ABC):
         self._transport = transport
         self._errors: list[AdapterError] = []
         self._enumerated_fully = True
+        self._targets_attempted = 0
+        self._targets_failed = 0
 
     # --- Subclass surface -------------------------------------------------
 
@@ -128,6 +130,8 @@ class Adapter(abc.ABC):
         started = time.perf_counter()
         self._errors = []
         self._enumerated_fully = True
+        self._targets_attempted = 0
+        self._targets_failed = 0
 
         reason = self.disabled_reason()
         if reason:
@@ -160,6 +164,8 @@ class Adapter(abc.ABC):
             requests_made=requests,
             duration_seconds=time.perf_counter() - started,
             enumerated_fully=self._enumerated_fully,
+            targets_attempted=self._targets_attempted,
+            targets_failed=self._targets_failed,
         )
         log.info(
             "adapter.finished",
@@ -216,16 +222,31 @@ class MultiTargetAdapter(Adapter):
     async def collect_target(self, client: HttpClient, target: str) -> list[RawPosting]:
         """Pull one target."""
 
+    #: Error kinds that mean a target was not observed, as opposed to observed
+    #: and gone. A 404 on a board that used to exist is real information: the
+    #: board was taken down and its postings with it. A timeout is not
+    #: information about anything, and must never close a requisition.
+    TRANSPORT_FAILURES = frozenset(
+        {"timeout", "connection", "server_error", "rate_limited", "unexpected_content_type"}
+    )
+
     async def collect(self, client: HttpClient) -> list[RawPosting]:
         out: list[RawPosting] = []
         targets = list(self.targets())
         if not targets:
             log.info("adapter.no_targets", adapter=self.name)
             return out
+
         for target in targets:
+            self._targets_attempted += 1
             try:
                 out.extend(await self.collect_target(client, target))
             except HttpError as exc:
+                # An absence is an observation: the board is not there. Only a
+                # target this adapter could not see counts as a failure, which
+                # is what distinguishes "no board" from "the network is down".
+                if exc.kind != "absent":
+                    self._targets_failed += 1
                 if exc.kind == "absent":
                     log.debug("adapter.target_absent", adapter=self.name, target=target)
                 else:
@@ -235,10 +256,22 @@ class MultiTargetAdapter(Adapter):
                         target=target,
                         error=str(exc),
                     )
+                if exc.kind in self.TRANSPORT_FAILURES:
+                    self.mark_partial_enumeration(
+                        f"{target} failed with {exc.kind}, so its postings were not "
+                        "observed this run and cannot be closed by it",
+                        target=target,
+                    )
                 self.record_http_error(exc, target)
             except Exception as exc:  # noqa: BLE001
+                self._targets_failed += 1
                 log.warning(
                     "adapter.target_error", adapter=self.name, target=target, error=str(exc)
+                )
+                self.mark_partial_enumeration(
+                    f"{target} raised {type(exc).__name__}, so its postings were not "
+                    "observed this run",
+                    target=target,
                 )
                 self.record_error("target_failed", f"{type(exc).__name__}: {exc}", target=target)
         return out

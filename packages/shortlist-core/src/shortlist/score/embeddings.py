@@ -30,6 +30,7 @@ import math
 import re
 from collections import Counter
 from dataclasses import dataclass
+from typing import Any
 
 import numpy as np
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -87,7 +88,8 @@ class HashedLexicalEncoder(Encoder):
         norm = float(np.linalg.norm(vector))
         if norm == 0.0:
             return [0.0] * self.dimensions
-        return (vector / norm).tolist()
+        normalized: list[float] = [float(x) for x in (vector / norm)]
+        return normalized
 
 
 class SentenceTransformerEncoder(Encoder):
@@ -105,8 +107,9 @@ class SentenceTransformerEncoder(Encoder):
         self.dimensions = int(self._model.get_sentence_embedding_dimension())
 
     def encode(self, text: str) -> list[float]:
-        vector = self._model.encode(text or "", normalize_embeddings=True)
-        return [float(x) for x in vector]
+        vector: Any = self._model.encode(text or "", normalize_embeddings=True)
+        out: list[float] = [float(x) for x in vector]
+        return out
 
 
 def build_encoder(settings: Settings | None = None) -> Encoder:

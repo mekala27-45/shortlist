@@ -18,7 +18,9 @@ from shortlist.settings import Settings
 from shortlist.testing import ReplayTransport
 
 
-async def test_remotive_reads_both_categories(settings: Settings, transport: ReplayTransport) -> None:
+async def test_remotive_reads_both_categories(
+    settings: Settings, transport: ReplayTransport
+) -> None:
     result = await RemotiveAdapter(settings=settings, transport=transport).fetch()
     assert len(result.postings) == 4
     posting = next(p for p in result.postings if p.company == "Anthropic")

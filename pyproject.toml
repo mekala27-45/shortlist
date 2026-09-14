@@ -42,7 +42,9 @@ ignore = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/*" = ["S105", "S106", "PLR0915", "ARG001", "ARG002"]
+# Tests import inside a test on purpose: it keeps what a case depends on next
+# to the case, and several imports exist only to be asserted about.
+"tests/*" = ["S105", "S106", "PLR0915", "PLR0917", "ARG001", "ARG002", "PLC0415", "SLF001"]
 "packages/shortlist-core/src/shortlist/db/migrations/*" = ["ERA001", "N999", "A002"]
 # The CLI imports lazily on purpose: a --help invocation should not pay for
 # asyncpg, numpy and the Google client libraries.
@@ -57,10 +59,16 @@ python_version = "3.12"
 strict = true
 warn_unreachable = true
 plugins = ["pydantic.mypy"]
-mypy_path = "packages/shortlist-core/src"
+mypy_path = "packages/shortlist-core/src:."
 explicit_package_bases = true
 namespace_packages = true
 exclude = ["packages/shortlist-core/src/shortlist/db/migrations/versions/.*"]
+
+# pytest's marker and fixture decorators are not fully annotated, and the
+# suite is dense with them. The rest of strict mode still applies to tests.
+[[tool.mypy.overrides]]
+module = ["tests.*"]
+disallow_untyped_decorators = false
 
 [[tool.mypy.overrides]]
 module = [

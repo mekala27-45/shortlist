@@ -95,11 +95,25 @@ class JsonLdCareersAdapter(Adapter):
         out: list[RawPosting] = []
 
         for target in self._targets:
+            self._targets_attempted += 1
             decision = await gate.allows(target.careers_url)
             if not decision.allowed:
+                self._targets_failed += 1
                 self.robots_refusals.append((target.careers_url, decision.reason))
-                self.record_error("robots_disallowed", decision.reason, target=target.careers_url)
-                log.info("jsonld.robots_refused", url=target.careers_url, reason=decision.reason)
+                self.record_error(
+                    "robots_disallowed" if decision.kind == "disallowed" else "robots_unreachable",
+                    decision.reason,
+                    target=target.careers_url,
+                )
+                # Either way this page was not read, so its postings were not
+                # observed. A host that started disallowing and a host that is
+                # down are both "we cannot see it", never "it is gone".
+                self.mark_partial_enumeration(
+                    f"{target.careers_url} was not fetched ({decision.kind}), so its "
+                    "postings were not observed this run",
+                    target=target.careers_url,
+                )
+                log.info("jsonld.not_fetched", url=target.careers_url, reason=decision.reason)
                 continue
 
             if decision.crawl_delay and decision.crawl_delay > self.rate_limit.min_interval_seconds:
@@ -111,8 +125,20 @@ class JsonLdCareersAdapter(Adapter):
             try:
                 out.extend(await self._fetch_target(client, target))
             except HttpError as exc:
+                # A careers page that 404s is gone. One that timed out is not.
+                if exc.kind != "absent":
+                    self._targets_failed += 1
+                    self.mark_partial_enumeration(
+                        f"{target.careers_url} failed with {exc.kind}, so its postings "
+                        "were not observed this run",
+                        target=target.careers_url,
+                    )
                 self.record_http_error(exc, target.careers_url)
             except Exception as exc:  # noqa: BLE001
+                self._targets_failed += 1
+                self.mark_partial_enumeration(
+                    f"{target.careers_url} raised {type(exc).__name__}", target=target.careers_url
+                )
                 self.record_error(
                     "target_failed", f"{type(exc).__name__}: {exc}", target=target.careers_url
                 )
@@ -295,8 +321,10 @@ def _identifier(value: Any) -> str | None:
 def _hiring_url(block: dict[str, Any]) -> str | None:
     for key in ("applicationContact", "jobLocation"):
         node = block.get(key)
-        if isinstance(node, dict) and isinstance(node.get("url"), str):
-            return node["url"]
+        if isinstance(node, dict):
+            url = node.get("url")
+            if isinstance(url, str):
+                return url
     return None
 
 

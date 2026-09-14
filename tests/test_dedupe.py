@@ -171,7 +171,9 @@ def test_a_company_that_renamed_itself_merges_once_the_domain_is_known() -> None
 
 def test_a_role_reposted_after_it_closed_is_a_new_requisition() -> None:
     """Merging a repost into the closed row hides that the first application died."""
-    original = normalize_posting(raw(adapter="lever", tier=SourceTier.ATS), now=NOW - timedelta(days=60))
+    original = normalize_posting(
+        raw(adapter="lever", tier=SourceTier.ATS), now=NOW - timedelta(days=60)
+    )
     original.closed_at = NOW - timedelta(days=40)
     fresh = normalize_posting(raw(adapter="lever", tier=SourceTier.ATS), now=NOW)
 
@@ -184,13 +186,17 @@ def test_a_role_reposted_after_it_closed_is_a_new_requisition() -> None:
 
 
 def test_an_open_posting_seen_again_is_never_a_repost() -> None:
-    original = normalize_posting(raw(adapter="lever", tier=SourceTier.ATS), now=NOW - timedelta(days=5))
+    original = normalize_posting(
+        raw(adapter="lever", tier=SourceTier.ATS), now=NOW - timedelta(days=5)
+    )
     fresh = normalize_posting(raw(adapter="lever", tier=SourceTier.ATS), now=NOW)
     assert is_repost(original, fresh, gap_days=21) is False
 
 
 def test_seeing_a_posting_again_reopens_it() -> None:
-    original = normalize_posting(raw(adapter="lever", tier=SourceTier.ATS), now=NOW - timedelta(days=5))
+    original = normalize_posting(
+        raw(adapter="lever", tier=SourceTier.ATS), now=NOW - timedelta(days=5)
+    )
     original.closed_at = NOW - timedelta(days=1)
     fresh = normalize_posting(raw(adapter="lever", tier=SourceTier.ATS), now=NOW)
     assert merge_postings(original, fresh).closed_at is None
@@ -209,7 +215,8 @@ def test_agency_repost_is_flagged_against_the_employer_original(agencies: Agency
             tier=SourceTier.AGGREGATOR,
             company="Get It Recruit - Information Technology",
             url="https://remoteok.com/l/2210442",
-            description="Our client, a leading retail technology company, is seeking. " + DESCRIPTION,
+            description="Our client, a leading retail technology company, is seeking. "
+            + DESCRIPTION,
         ),
         now=NOW,
     )
@@ -227,8 +234,12 @@ def test_a_real_employer_with_a_similar_description_is_not_an_agency_repost(
     """Two employers using the same job family template is normal and not a repost."""
     one = normalize_posting(raw(adapter="lever", tier=SourceTier.ATS, company="Scale AI"), now=NOW)
     two = normalize_posting(
-        raw(adapter="greenhouse", tier=SourceTier.ATS, company="Instacart",
-            url="https://boards.greenhouse.io/instacart/jobs/1"),
+        raw(
+            adapter="greenhouse",
+            tier=SourceTier.ATS,
+            company="Instacart",
+            url="https://boards.greenhouse.io/instacart/jobs/1",
+        ),
         now=NOW,
     )
     assert classify_repost(two, [one], agencies).is_repost is False
@@ -237,8 +248,12 @@ def test_a_real_employer_with_a_similar_description_is_not_an_agency_repost(
 def test_an_agency_with_no_matching_original_is_still_flagged(agencies: AgencyList) -> None:
     """Applying through a staffing firm is a different decision from applying direct."""
     agency = normalize_posting(
-        raw(adapter="dice", tier=SourceTier.AGGREGATOR, company="TEKsystems",
-            url="https://www.dice.com/job-detail/abc"),
+        raw(
+            adapter="dice",
+            tier=SourceTier.AGGREGATOR,
+            company="TEKsystems",
+            url="https://www.dice.com/job-detail/abc",
+        ),
         now=NOW,
     )
     verdict = classify_repost(agency, [], agencies)

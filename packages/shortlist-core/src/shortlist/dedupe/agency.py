@@ -24,10 +24,14 @@ from pathlib import Path
 import yaml
 
 from shortlist.normalize.company import normalize_company
-from shortlist.normalize.text import jaccard, word_shingles
+from shortlist.normalize.text import containment, jaccard, word_shingles
 from shortlist.schema.canonical import JobPosting
 
-DEFAULT_SIMILARITY_THRESHOLD = 0.62
+# Containment, not Jaccard. See normalize.text.containment for why. The value
+# is high because containment is a permissive measure: two unrelated postings in
+# the same job family share a surprising amount of vocabulary, and the agency
+# name match is what carries the specificity.
+DEFAULT_SIMILARITY_THRESHOLD = 0.70
 SHINGLE_SIZE = 5
 
 
@@ -101,7 +105,7 @@ def classify_repost(
             pass
         if not peer.description_raw:
             continue
-        score = jaccard(candidate_shingles, word_shingles(peer.description_raw, SHINGLE_SIZE))
+        score = containment(candidate_shingles, word_shingles(peer.description_raw, SHINGLE_SIZE))
         if score > best_score:
             best_score = score
             best_peer = peer
@@ -112,8 +116,9 @@ def classify_repost(
             str(best_peer.id),
             best_score,
             (
-                f"employer {candidate.company_raw!r} is on the agency list and the "
-                f"description is {best_score:.0%} similar to {best_peer.company_raw!r}"
+                f"employer {candidate.company_raw!r} is on the agency list and "
+                f"{best_score:.0%} of this description also appears in "
+                f"{best_peer.company_raw!r}'s posting"
             ),
         )
 
@@ -130,7 +135,20 @@ def classify_repost(
 
 
 def description_similarity(left: JobPosting, right: JobPosting) -> float:
-    """Exposed for tests and for the dashboard's duplicate inspector."""
+    """Containment, the measure the repost threshold is applied to."""
+    return containment(
+        word_shingles(left.description_raw, SHINGLE_SIZE),
+        word_shingles(right.description_raw, SHINGLE_SIZE),
+    )
+
+
+def description_overlap(left: JobPosting, right: JobPosting) -> float:
+    """Jaccard, kept for the dashboard's duplicate inspector.
+
+    Shown next to containment because the two disagreeing is informative: high
+    containment with low Jaccard is a subset, which is what a repost looks
+    like, and high both is a straight copy.
+    """
     return jaccard(
         word_shingles(left.description_raw, SHINGLE_SIZE),
         word_shingles(right.description_raw, SHINGLE_SIZE),

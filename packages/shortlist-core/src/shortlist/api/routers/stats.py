@@ -11,8 +11,9 @@ from __future__ import annotations
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import desc, func, select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlmodel import col
 
 from shortlist.api.deps import get_session
 from shortlist.api.mappers import to_run
@@ -29,55 +30,46 @@ async def stats(
     session: Annotated[AsyncSession, Depends(get_session)],
     skill_gap_limit: Annotated[int, Query(ge=1, le=50)] = 15,
 ) -> StatsOut:
-    open_count = await _count(session, JobPostingRow.closed_at.is_(None))
-    closed_count = await _count(session, JobPostingRow.closed_at.is_not(None))
-    filtered_count = await _count(session, JobPostingRow.filtered.is_(True))
-    agency_count = await _count(session, JobPostingRow.is_agency_repost.is_(True))
+    open_count = await _count(session, col(JobPostingRow.closed_at).is_(None))
+    closed_count = await _count(session, col(JobPostingRow.closed_at).is_not(None))
+    filtered_count = await _count(session, col(JobPostingRow.filtered).is_(True))
+    agency_count = await _count(session, col(JobPostingRow.is_agency_repost).is_(True))
 
-    by_band = dict(
-        (
-            await session.execute(
-                select(JobPostingRow.score_band, func.count())
-                .where(JobPostingRow.score_band.is_not(None))
-                .group_by(JobPostingRow.score_band)
-            )
-        ).all()
+    by_band = await _group_count(
+        session,
+        col(JobPostingRow.score_band),
+        col(JobPostingRow.score_band).is_not(None),
     )
-    by_status = dict(
-        (
-            await session.execute(
-                select(JobPostingRow.status, func.count()).group_by(JobPostingRow.status)
-            )
-        ).all()
-    )
-    by_source = dict(
-        (
-            await session.execute(
-                select(PostingSightingRow.adapter, func.count(func.distinct(PostingSightingRow.job_id)))
-                .group_by(PostingSightingRow.adapter)
-            )
-        ).all()
+    by_status = await _group_count(session, col(JobPostingRow.status))
+    by_source = await _group_count(
+        session,
+        col(PostingSightingRow.adapter),
+        aggregate=func.count(func.distinct(col(PostingSightingRow.job_id))),
     )
 
     histogram: list[dict[str, Any]] = []
     for low, high in HISTOGRAM_BUCKETS:
         count = await _count(
             session,
-            JobPostingRow.score_total >= low,
-            JobPostingRow.score_total < high,
-            JobPostingRow.filtered.is_(False),
+            col(JobPostingRow.score_total) >= low,
+            col(JobPostingRow.score_total) < high,
+            col(JobPostingRow.filtered).is_(False),
         )
-        histogram.append({"bucket": f"{low} to {high - 1}", "low": low, "high": high, "count": count})
+        histogram.append(
+            {"bucket": f"{low} to {high - 1}", "low": low, "high": high, "count": count}
+        )
 
     last_run_row = (
-        await session.execute(select(IngestionRunRow).order_by(desc(IngestionRunRow.started_at)).limit(1))
+        await session.execute(
+            select(IngestionRunRow).order_by(col(IngestionRunRow.started_at).desc()).limit(1)
+        )
     ).scalar_one_or_none()
     last_run = None
     if last_run_row is not None:
         adapters = (
             (
                 await session.execute(
-                    select(AdapterRunRow).where(AdapterRunRow.run_id == last_run_row.id)
+                    select(AdapterRunRow).where(col(AdapterRunRow.run_id) == last_run_row.id)
                 )
             )
             .scalars()
@@ -90,16 +82,16 @@ async def stats(
         closed_postings=closed_count,
         filtered_postings=filtered_count,
         agency_reposts=agency_count,
-        by_band={str(k): int(v) for k, v in by_band.items()},
-        by_status={str(k): int(v) for k, v in by_status.items()},
-        by_source={str(k): int(v) for k, v in by_source.items()},
+        by_band=by_band,
+        by_status=by_status,
+        by_source=by_source,
         score_histogram=histogram,
         skill_gaps=await skill_gaps(session, limit=skill_gap_limit),
         last_run=last_run,
     )
 
 
-@router.get("/skill-gaps", response_model=list[dict])
+@router.get("/skill-gaps", response_model=list[dict[str, Any]])
 async def skill_gaps(
     session: Annotated[AsyncSession, Depends(get_session)],
     limit: Annotated[int, Query(ge=1, le=50)] = 15,
@@ -114,12 +106,14 @@ async def skill_gaps(
     rows = (
         await session.execute(
             select(
-                JobPostingRow.score, JobPostingRow.score_total, JobPostingRow.requirements
+                col(JobPostingRow.score),
+                col(JobPostingRow.score_total),
+                col(JobPostingRow.requirements),
             ).where(
-                JobPostingRow.score.is_not(None),
-                JobPostingRow.score_total >= min_score,
-                JobPostingRow.filtered.is_(False),
-                JobPostingRow.closed_at.is_(None),
+                col(JobPostingRow.score).is_not(None),
+                col(JobPostingRow.score_total) >= min_score,
+                col(JobPostingRow.filtered).is_(False),
+                col(JobPostingRow.closed_at).is_(None),
             )
         )
     ).all()
@@ -160,9 +154,29 @@ async def skill_gaps(
     return gaps
 
 
+async def _group_count(
+    session: AsyncSession,
+    column: Any,
+    *conditions: Any,
+    aggregate: Any = None,
+) -> dict[str, int]:
+    """One grouped count, as a plain dict of strings to integers.
+
+    SQLAlchemy returns ``Row`` objects that do not destructure into a typed
+    dict, so the conversion happens here once rather than at four call sites.
+    """
+    query = select(column, aggregate if aggregate is not None else func.count()).group_by(column)
+    if conditions:
+        query = query.where(*conditions)
+    rows = (await session.execute(query)).all()
+    return {str(row[0]): int(row[1]) for row in rows if row[0] is not None}
+
+
 async def _count(session: AsyncSession, *conditions: Any) -> int:
     return int(
         (
-            await session.execute(select(func.count()).select_from(JobPostingRow).where(*conditions))
+            await session.execute(
+                select(func.count()).select_from(JobPostingRow).where(*conditions)
+            )
         ).scalar_one()
     )

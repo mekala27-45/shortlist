@@ -42,11 +42,11 @@ def html_to_text(raw: str) -> str:
     for tag in soup(_DROP_TAGS):
         tag.decompose()
     for br in soup.find_all("br"):
-        br.replace_with("\n")  # type: ignore[arg-type]
+        br.replace_with("\n")
     for li in soup.find_all("li"):
-        li.insert_before("\n- ")  # type: ignore[arg-type]
+        li.insert_before("\n- ")
     for block in soup.find_all(["p", "div", "h1", "h2", "h3", "h4", "h5", "h6", "tr"]):
-        block.insert_after("\n")  # type: ignore[arg-type]
+        block.insert_after("\n")
 
     return normalize_whitespace(soup.get_text(separator=" "))
 
@@ -85,6 +85,24 @@ def jaccard(left: set[str], right: set[str]) -> float:
     intersection = len(left & right)
     union = len(left) + len(right) - intersection
     return intersection / union if union else 0.0
+
+
+def containment(left: set[str], right: set[str]) -> float:
+    """How much of the smaller document appears in the larger one.
+
+    The right measure for "is this a copy of part of that", which is what a
+    staffing repost is. An agency takes the employer's responsibilities and
+    requirements and drops the company boilerplate and the benefits, so the
+    repost is close to a strict subset of the original.
+
+    Jaccard punishes that shape badly: a perfect subset half the length of its
+    source scores 0.5 no matter how exactly it was copied, and the score falls
+    further every time the employer adds a paragraph. Containment is stable
+    under exactly the edit a repost makes.
+    """
+    if not left or not right:
+        return 0.0
+    return len(left & right) / min(len(left), len(right))
 
 
 def truncate_words(text: str, limit: int) -> str:

@@ -44,7 +44,7 @@ _TRAILING_PARENS = re.compile(
 
 # Location or arrangement appended after a separator at the end of a title.
 _TRAILING_SUFFIX = re.compile(
-    r"\s*[\-–—,|/]+\s*"
+    r"\s*[\-\u2013\u2014,|/]+\s*"  # separators a title may use, escaped
     r"(remote(?:\s*[-,]?\s*(?:us|usa|united states|anywhere|global|emea|amer))?"
     r"|hybrid|on[\s\-]?site|onsite"
     r"|full[\s\-]?time|part[\s\-]?time|contract(?:or)?|temp(?:orary)?|intern(?:ship)?"
@@ -98,9 +98,7 @@ _ROLE_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
         # track and "Applied Machine Learning Engineer" is not. A single loose
         # pattern swallows both and scores them the same.
         "applied_scientist",
-        re.compile(
-            r"\bapplied\b[\w\s/]{0,24}\bscientist\b|\bresearch applied scientist\b", re.I
-        ),
+        re.compile(r"\bapplied\b[\w\s/]{0,24}\bscientist\b|\bresearch applied scientist\b", re.I),
     ),
     (
         "applied_ml_engineer",
@@ -188,7 +186,7 @@ def clean_title(raw: str) -> str:
         value = _TRAILING_SUFFIX.sub("", value)
         if value == before:
             break
-    return _WS.sub(" ", value).strip(" -,|/–—")
+    return _WS.sub(" ", value).strip(" -,|/\u2013\u2014")
 
 
 def title_key(raw: str) -> str:

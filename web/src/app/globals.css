@@ -1,0 +1,126 @@
+@import "tailwindcss";
+
+/*
+ * The visual language of the portfolio site: near-black ground, one cyan
+ * accent, monospace for every number and label.
+ *
+ * Cyan is the only hue that carries meaning. Where magnitude is shown it is
+ * shown as steps of that one hue, light to dark, which is what a sequential
+ * scale is. Where a state is shown it is shown as accent for "act on this" and
+ * ink for "do not", and it always ships its text label, so identity is never
+ * colour alone. Every role below clears 3:1 against both the ground and the
+ * card surface.
+ */
+
+@theme {
+  --color-ground: #0a0c0d;
+  --color-card: #121516;
+  --color-raised: #171b1d;
+  --color-border: #232a2c;
+  --color-track: #1e2426;
+
+  --color-ink: #e8eaed;
+  --color-ink-2: #a4acb4;
+  --color-ink-3: #78828c;
+
+  --color-accent-200: #a5f3fc;
+  --color-accent-300: #67e8f9;
+  --color-accent: #22d3ee;
+  --color-accent-500: #06b6d4;
+  --color-accent-600: #0891b2;
+  --color-accent-700: #0e7490;
+
+  --color-state-c: #8b95a0;
+  --color-state-archive: #5d666f;
+
+  --color-warn: #f0a53c;
+  --color-bad: #ef6a6a;
+  --color-good: #4ade80;
+
+  --font-mono:
+    ui-monospace, "SF Mono", "JetBrains Mono", "Fira Code", Menlo, Consolas,
+    monospace;
+  --font-sans:
+    ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+:root {
+  color-scheme: dark;
+}
+
+html,
+body {
+  background: var(--color-ground);
+  color: var(--color-ink);
+}
+
+body {
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Every number and every label is monospace. Figures that shift width between
+   renders are unreadable in a list you scan. */
+.num,
+.label {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.label {
+  font-size: 0.6875rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-ink-3);
+}
+
+a {
+  color: inherit;
+}
+
+::selection {
+  background: var(--color-accent-700);
+  color: #fff;
+}
+
+/* A per-mark hover tooltip with no client JavaScript. The chart is a server
+   component; this is the whole interaction layer it needs. */
+.mark {
+  position: relative;
+}
+
+.mark > .tip {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 6px);
+  z-index: 20;
+  display: none;
+  min-width: 15rem;
+  max-width: 24rem;
+  padding: 0.5rem 0.625rem;
+  border: 1px solid var(--color-border);
+  border-radius: 0.375rem;
+  background: var(--color-raised);
+  color: var(--color-ink);
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  line-height: 1.45;
+  box-shadow: 0 10px 30px rgb(0 0 0 / 0.6);
+}
+
+.mark:hover > .tip,
+.mark:focus-within > .tip {
+  display: block;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .fade-in {
+    animation: fade 180ms ease-out;
+  }
+  @keyframes fade {
+    from {
+      opacity: 0;
+      transform: translateY(2px);
+    }
+  }
+}

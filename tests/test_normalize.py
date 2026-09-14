@@ -31,7 +31,7 @@ def test_company_normalization(raw: str, expected: str) -> None:
 
 
 def test_company_normalization_never_strips_a_name_to_nothing() -> None:
-    """"Co" and "Ltd" are legal forms and are also company names."""
+    """ "Co" and "Ltd" are legal forms and are also company names."""
     for raw in ("Co", "Ltd", "Inc", "Corp"):
         assert normalize_company(raw) != ""
 
@@ -140,9 +140,7 @@ def test_ats_detection_and_apply_url_ranking() -> None:
     assert detect_ats(aggregator) is AtsVendor.UNKNOWN
     assert is_aggregator_url(aggregator)
     # A direct ATS URL outranks an aggregator redirect whatever carried it.
-    assert apply_url_rank(ats, SourceTier.EMAIL_ALERT) < apply_url_rank(
-        aggregator, SourceTier.ATS
-    )
+    assert apply_url_rank(ats, SourceTier.EMAIL_ALERT) < apply_url_rank(aggregator, SourceTier.ATS)
 
 
 def test_html_to_text_handles_double_escaped_markup() -> None:
@@ -187,7 +185,7 @@ def test_map_salary_rejects_implausible_figures() -> None:
             company="X",
             title="ML Engineer",
             apply_url="https://example.com/jobs/1",
-            **kwargs,  # type: ignore[arg-type]
+            **kwargs,
         )
 
     assert map_salary(build(salary_min=180000, salary_max=240000)).is_posted

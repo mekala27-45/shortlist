@@ -6,12 +6,13 @@ open, which is what makes "should this company still be on the list" answerable.
 
 from __future__ import annotations
 
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlmodel import col
 
 from shortlist.api.deps import get_session
 from shortlist.api.schemas import CompanyOut
@@ -31,6 +32,18 @@ class CompanyIn(BaseModel):
     tags: list[str] = Field(default_factory=list)
 
 
+async def _company_counts(session: AsyncSession, *conditions: Any) -> dict[str, int]:
+    """Open postings per normalized company name."""
+    rows = (
+        await session.execute(
+            select(col(JobPostingRow.company), func.count())
+            .where(*conditions)
+            .group_by(col(JobPostingRow.company))
+        )
+    ).all()
+    return {str(row[0]): int(row[1]) for row in rows}
+
+
 @router.get("", response_model=list[CompanyOut])
 async def list_companies(
     session: Annotated[AsyncSession, Depends(get_session)],
@@ -38,7 +51,7 @@ async def list_companies(
 ) -> list[CompanyOut]:
     query = select(TargetCompanyRow)
     if active_only:
-        query = query.where(TargetCompanyRow.active.is_(True))
+        query = query.where(col(TargetCompanyRow.active).is_(True))
     rows = (await session.execute(query.order_by(TargetCompanyRow.company_raw))).scalars().all()
 
     ats = {
@@ -46,27 +59,12 @@ async def list_companies(
         for row in (await session.execute(select(CompanyAtsRow))).scalars().all()
     }
 
-    open_counts = dict(
-        (
-            await session.execute(
-                select(JobPostingRow.company, func.count())
-                .where(JobPostingRow.closed_at.is_(None))
-                .group_by(JobPostingRow.company)
-            )
-        ).all()
-    )
-    matching_counts = dict(
-        (
-            await session.execute(
-                select(JobPostingRow.company, func.count())
-                .where(
-                    JobPostingRow.closed_at.is_(None),
-                    JobPostingRow.filtered.is_(False),
-                    JobPostingRow.score_band.in_([ScoreBand.TIER_A.value, ScoreBand.TIER_B.value]),
-                )
-                .group_by(JobPostingRow.company)
-            )
-        ).all()
+    open_counts = await _company_counts(session, col(JobPostingRow.closed_at).is_(None))
+    matching_counts = await _company_counts(
+        session,
+        col(JobPostingRow.closed_at).is_(None),
+        col(JobPostingRow.filtered).is_(False),
+        col(JobPostingRow.score_band).in_([ScoreBand.TIER_A.value, ScoreBand.TIER_B.value]),
     )
 
     out: list[CompanyOut] = []
@@ -83,8 +81,8 @@ async def list_companies(
                 ats_vendor=board.ats_vendor if board and board.resolved else None,
                 board_url=board.board_url if board and board.resolved else None,
                 ats_checked_at=board.checked_at if board else None,
-                open_roles=int(open_counts.get(row.company_normalized, 0)),
-                matching_roles=int(matching_counts.get(row.company_normalized, 0)),
+                open_roles=open_counts.get(row.company_normalized, 0),
+                matching_roles=matching_counts.get(row.company_normalized, 0),
             )
         )
     return out
@@ -98,7 +96,7 @@ async def add_company(
     normalized = normalize_company(payload.name)
     existing = (
         await session.execute(
-            select(TargetCompanyRow).where(TargetCompanyRow.company_normalized == normalized)
+            select(TargetCompanyRow).where(col(TargetCompanyRow.company_normalized) == normalized)
         )
     ).scalar_one_or_none()
     if existing is not None:

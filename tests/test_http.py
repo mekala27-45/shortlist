@@ -53,9 +53,7 @@ async def test_retries_a_server_error_then_succeeds(settings: Settings) -> None:
             return httpx.Response(503)
         return httpx.Response(200, json={"ok": True})
 
-    async with _client(
-        handler, settings, **{}
-    ) as client:
+    async with _client(handler, settings, **{}) as client:
         client.retry = RetryPolicy(max_attempts=4, base_delay_seconds=0.001)
         assert await client.get_json("https://example.com/api") == {"ok": True}
     assert attempts["n"] == 3
@@ -151,3 +149,27 @@ async def test_penalize_pushes_out_the_next_allowed_time() -> None:
     await limiter.acquire("host")
     limiter.release()
     assert time.monotonic() - started >= 0.1
+
+
+def test_pacing_is_only_relaxed_in_ci(settings: Settings) -> None:
+    """There is no flag that turns pacing off. Only the CI environment is exempt.
+
+    In CI every request is served by a replay transport and the interval delays
+    a dictionary lookup. Everywhere else it delays a request to someone's
+    server, which is the entire point of it.
+    """
+    from shortlist.adapters.http import effective_policy
+
+    declared = RateLimitPolicy(min_interval_seconds=2.0, max_concurrency=1)
+
+    assert (
+        effective_policy(declared, settings.model_copy(update={"env": "ci"})).min_interval_seconds
+        == 0.0
+    )
+    for env in ("local", "production"):
+        applied = effective_policy(declared, settings.model_copy(update={"env": env}))
+        assert applied.min_interval_seconds == 2.0, f"pacing was relaxed in {env}"
+
+    fields = set(Settings.model_fields)
+    for forbidden in ("disable_rate_limits", "rate_limit_scale", "no_pacing", "fast_mode"):
+        assert forbidden not in fields

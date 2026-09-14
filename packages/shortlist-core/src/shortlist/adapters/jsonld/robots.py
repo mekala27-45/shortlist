@@ -38,9 +38,18 @@ UA_TOKEN = "shortlist"  # noqa: S105 - a robots.txt agent token, not a secret
 
 @dataclass(frozen=True, slots=True)
 class RobotsDecision:
+    """Whether a URL may be fetched, and why not when it may not.
+
+    ``kind`` separates two things that both mean "do not fetch" and mean very
+    different things afterwards. A host that disallows the path has made a
+    decision. A host whose robots.txt could not be fetched has told us nothing,
+    and neither case is evidence that the postings on that page are gone.
+    """
+
     allowed: bool
     crawl_delay: float | None
     reason: str
+    kind: str = "allowed"  # allowed | disallowed | unreachable
 
 
 class RobotsGate:
@@ -57,17 +66,20 @@ class RobotsGate:
         """Whether this URL may be fetched, and how long to wait between requests."""
         host = urlparse(url).netloc.lower()
         if not host:
-            return RobotsDecision(False, None, "no host in the URL")
+            return RobotsDecision(False, None, "no host in the URL", "unreachable")
 
         if host in self._unreachable:
-            return RobotsDecision(False, None, self._unreachable[host])
+            return RobotsDecision(False, None, self._unreachable[host], "unreachable")
 
         parser = self._parsers.get(host)
         if parser is None:
             parser = await self._load(host)
             if parser is None:
                 return RobotsDecision(
-                    False, None, self._unreachable.get(host, "robots.txt unavailable")
+                    False,
+                    None,
+                    self._unreachable.get(host, "robots.txt unavailable"),
+                    "unreachable",
                 )
 
         allowed = parser.can_fetch(UA_TOKEN, url)
@@ -76,6 +88,7 @@ class RobotsGate:
             allowed,
             delay,
             "allowed by robots.txt" if allowed else f"robots.txt on {host} disallows this path",
+            "allowed" if allowed else "disallowed",
         )
 
     async def _load(self, host: str) -> RobotFileParser | None:

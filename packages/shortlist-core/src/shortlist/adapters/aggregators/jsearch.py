@@ -95,9 +95,8 @@ class JSearchAdapter(MultiTargetAdapter):
         if not (title and company and url):
             return None
 
-        highlights = (
-            job.get("job_highlights") if isinstance(job.get("job_highlights"), dict) else {}
-        )
+        raw_highlights = job.get("job_highlights")
+        highlights: dict[str, Any] = raw_highlights if isinstance(raw_highlights, dict) else {}
         description = join_sections(
             job.get("job_description"),
             "\n".join(f"- {x}" for x in (highlights.get("Qualifications") or []) if x),

@@ -22,6 +22,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlmodel import col
 
 from shortlist.adapters.base import Adapter
 from shortlist.adapters.email.gmail_client import GmailClient, GmailMessage, GmailNotConfiguredError
@@ -183,7 +184,7 @@ class GmailAlertAdapter(Adapter):
         )
 
     async def _processed_ids(self) -> set[str]:
-        rows = (await self.session.execute(select(GmailMessageRow.message_id))).scalars().all()
+        rows = (await self.session.execute(select(col(GmailMessageRow.message_id)))).scalars().all()
         return set(rows)
 
     async def _record_message(

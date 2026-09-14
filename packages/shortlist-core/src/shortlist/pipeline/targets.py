@@ -10,11 +10,13 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any, cast
 
 import yaml
-from sqlalchemy import select
+from sqlalchemy import CursorResult, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlmodel import col
 
 from shortlist.adapters.ats.base import AtsTarget
 from shortlist.adapters.jsonld.adapter import CareersTarget
@@ -74,7 +76,7 @@ async def seed_watchlist(session: AsyncSession, companies: list[SeedCompany]) ->
         result = await session.execute(
             statement.on_conflict_do_nothing(constraint=UQ_TARGET_COMPANY)
         )
-        written += int(result.rowcount or 0)
+        written += int(cast("CursorResult[Any]", result).rowcount or 0)
     return written
 
 
@@ -84,8 +86,8 @@ async def ats_targets(session: AsyncSession, vendor: AtsVendor) -> list[AtsTarge
         (
             await session.execute(
                 select(CompanyAtsRow).where(
-                    CompanyAtsRow.resolved.is_(True),
-                    CompanyAtsRow.ats_vendor == vendor.value,
+                    col(CompanyAtsRow.resolved).is_(True),
+                    col(CompanyAtsRow.ats_vendor) == vendor.value,
                 )
             )
         )
@@ -108,7 +110,11 @@ async def careers_targets(session: AsyncSession, seeds: list[SeedCompany]) -> li
     resolved = {
         row.company_normalized
         for row in (
-            (await session.execute(select(CompanyAtsRow).where(CompanyAtsRow.resolved.is_(True))))
+            (
+                await session.execute(
+                    select(CompanyAtsRow).where(col(CompanyAtsRow.resolved).is_(True))
+                )
+            )
             .scalars()
             .all()
         )
@@ -130,7 +136,9 @@ async def target_company_names(session: AsyncSession) -> set[str]:
     rows = (
         (
             await session.execute(
-                select(TargetCompanyRow.company_normalized).where(TargetCompanyRow.active.is_(True))
+                select(col(TargetCompanyRow.company_normalized)).where(
+                    col(TargetCompanyRow.active).is_(True)
+                )
             )
         )
         .scalars()

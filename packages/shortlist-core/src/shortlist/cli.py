@@ -40,6 +40,7 @@ def seed() -> None:
     settings = _boot()
 
     async def run() -> None:
+
         from shortlist.db.session import dispose_engine, session_scope
         from shortlist.pipeline.targets import load_seed_companies, seed_watchlist
 
@@ -70,6 +71,7 @@ def resolve_ats(
 
     async def run() -> None:
         from sqlalchemy import select
+        from sqlmodel import col
 
         from shortlist.adapters.startup import (
             YCombinatorCompanyAdapter,
@@ -86,7 +88,7 @@ def resolve_ats(
             rows = (
                 (
                     await session.execute(
-                        select(TargetCompanyRow).where(TargetCompanyRow.active.is_(True))
+                        select(TargetCompanyRow).where(col(TargetCompanyRow.active).is_(True))
                     )
                 )
                 .scalars()
@@ -183,7 +185,8 @@ def report(limit: Annotated[int, typer.Option(help="How many runs to show")] = 5
     settings = _boot()
 
     async def run() -> None:
-        from sqlalchemy import desc, select
+        from sqlalchemy import select
+        from sqlmodel import col
 
         from shortlist.db.models import AdapterRunRow, IngestionRunRow
         from shortlist.db.session import dispose_engine, session_scope
@@ -193,7 +196,7 @@ def report(limit: Annotated[int, typer.Option(help="How many runs to show")] = 5
                 (
                     await session.execute(
                         select(IngestionRunRow)
-                        .order_by(desc(IngestionRunRow.started_at))
+                        .order_by(col(IngestionRunRow.started_at).desc())
                         .limit(limit)
                     )
                 )
@@ -213,7 +216,7 @@ def report(limit: Annotated[int, typer.Option(help="How many runs to show")] = 5
                 adapters = (
                     (
                         await session.execute(
-                            select(AdapterRunRow).where(AdapterRunRow.run_id == run_row.id)
+                            select(AdapterRunRow).where(col(AdapterRunRow.run_id) == run_row.id)
                         )
                     )
                     .scalars()

@@ -8,11 +8,13 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime, timedelta
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import func, select
+from sqlalchemy import ColumnElement, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import Mapped
+from sqlmodel import col
 
 from shortlist.api.deps import get_session
 from shortlist.api.mappers import group_sightings, to_detail, to_summary
@@ -36,7 +38,9 @@ async def list_jobs(  # noqa: PLR0917 - FastAPI declares query parameters positi
     min_score: Annotated[float | None, Query(ge=0, le=100)] = None,
     include_filtered: Annotated[bool, Query()] = False,
     include_closed: Annotated[bool, Query()] = False,
-    include_agency: Annotated[bool, Query(description="Agency reposts are hidden by default")] = False,
+    include_agency: Annotated[
+        bool, Query(description="Agency reposts are hidden by default")
+    ] = False,
     posted_within_days: Annotated[int | None, Query(ge=1, le=365)] = None,
     sort: Annotated[SortField, Query()] = "score",
     direction: Annotated[Literal["asc", "desc"], Query()] = "desc",
@@ -44,37 +48,39 @@ async def list_jobs(  # noqa: PLR0917 - FastAPI declares query parameters positi
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> Page:
     """The board, the watchlist and every filtered view are this one query."""
-    conditions = []
+    conditions: list[ColumnElement[bool]] = []
     if not include_filtered:
-        conditions.append(JobPostingRow.filtered.is_(False))
+        conditions.append(col(JobPostingRow.filtered).is_(False))
     if not include_closed:
-        conditions.append(JobPostingRow.closed_at.is_(None))
+        conditions.append(col(JobPostingRow.closed_at).is_(None))
     if not include_agency:
-        conditions.append(JobPostingRow.is_agency_repost.is_(False))
+        conditions.append(col(JobPostingRow.is_agency_repost).is_(False))
     if band:
-        conditions.append(JobPostingRow.score_band.in_(band))
+        conditions.append(col(JobPostingRow.score_band).in_(band))
     if status:
-        conditions.append(JobPostingRow.status.in_(status))
+        conditions.append(col(JobPostingRow.status).in_(status))
     if company:
-        conditions.append(JobPostingRow.company.ilike(f"%{company.casefold()}%"))
+        conditions.append(col(JobPostingRow.company).ilike(f"%{company.casefold()}%"))
     if min_score is not None:
-        conditions.append(JobPostingRow.score_total >= min_score)
+        conditions.append(col(JobPostingRow.score_total) >= min_score)
     if posted_within_days is not None:
         cutoff = datetime.now(UTC) - timedelta(days=posted_within_days)
-        conditions.append(JobPostingRow.posted_at >= cutoff)
+        conditions.append(col(JobPostingRow.posted_at) >= cutoff)
     if source:
         conditions.append(
-            JobPostingRow.id.in_(
-                select(PostingSightingRow.job_id).where(PostingSightingRow.adapter == source)
+            col(JobPostingRow.id).in_(
+                select(col(PostingSightingRow.job_id)).where(
+                    col(PostingSightingRow.adapter) == source
+                )
             )
         )
 
-    order_column = {
-        "score": JobPostingRow.score_total,
-        "posted_at": JobPostingRow.posted_at,
-        "first_seen_at": JobPostingRow.first_seen_at,
-        "days_live": JobPostingRow.posted_at,
-        "company": JobPostingRow.company,
+    order_column: Mapped[Any] = {
+        "score": col(JobPostingRow.score_total),
+        "posted_at": col(JobPostingRow.posted_at),
+        "first_seen_at": col(JobPostingRow.first_seen_at),
+        "days_live": col(JobPostingRow.posted_at),
+        "company": col(JobPostingRow.company),
     }[sort]
     ordering = order_column.desc() if direction == "desc" else order_column.asc()
 
@@ -90,7 +96,7 @@ async def list_jobs(  # noqa: PLR0917 - FastAPI declares query parameters positi
             await session.execute(
                 select(JobPostingRow)
                 .where(*conditions)
-                .order_by(ordering.nulls_last(), JobPostingRow.first_seen_at.desc())
+                .order_by(ordering.nulls_last(), col(JobPostingRow.first_seen_at).desc())
                 .limit(limit)
                 .offset(offset)
             )
@@ -125,11 +131,13 @@ async def today(
             await session.execute(
                 select(JobPostingRow)
                 .where(
-                    JobPostingRow.filtered.is_(False),
-                    JobPostingRow.closed_at.is_(None),
-                    JobPostingRow.is_agency_repost.is_(False),
-                    JobPostingRow.score_band.in_([ScoreBand.TIER_A.value, ScoreBand.TIER_B.value]),
-                    JobPostingRow.status.in_(
+                    col(JobPostingRow.filtered).is_(False),
+                    col(JobPostingRow.closed_at).is_(None),
+                    col(JobPostingRow.is_agency_repost).is_(False),
+                    col(JobPostingRow.score_band).in_(
+                        [ScoreBand.TIER_A.value, ScoreBand.TIER_B.value]
+                    ),
+                    col(JobPostingRow.status).in_(
                         [
                             ApplicationStatus.SCORED.value,
                             ApplicationStatus.QUEUED.value,
@@ -137,7 +145,7 @@ async def today(
                         ]
                     ),
                 )
-                .order_by(JobPostingRow.score_total.desc().nulls_last())
+                .order_by(col(JobPostingRow.score_total).desc().nulls_last())
                 .limit(cap)
             )
         )
@@ -151,8 +159,8 @@ async def today(
                 select(func.count())
                 .select_from(JobPostingRow)
                 .where(
-                    JobPostingRow.status == ApplicationStatus.PREPARED.value,
-                    JobPostingRow.updated_at >= midnight,
+                    col(JobPostingRow.status) == ApplicationStatus.PREPARED.value,
+                    col(JobPostingRow.updated_at) >= midnight,
                 )
             )
         ).scalar_one()
@@ -163,8 +171,8 @@ async def today(
                 select(func.count())
                 .select_from(JobPostingRow)
                 .where(
-                    JobPostingRow.status == ApplicationStatus.SUBMITTED.value,
-                    JobPostingRow.updated_at >= midnight,
+                    col(JobPostingRow.status) == ApplicationStatus.SUBMITTED.value,
+                    col(JobPostingRow.updated_at) >= midnight,
                 )
             )
         ).scalar_one()
@@ -192,7 +200,7 @@ async def job_detail(
     sightings = (
         (
             await session.execute(
-                select(PostingSightingRow).where(PostingSightingRow.job_id == job_id)
+                select(PostingSightingRow).where(col(PostingSightingRow.job_id) == job_id)
             )
         )
         .scalars()
@@ -235,7 +243,7 @@ async def _sightings_for(
     rows = (
         (
             await session.execute(
-                select(PostingSightingRow).where(PostingSightingRow.job_id.in_(job_ids))
+                select(PostingSightingRow).where(col(PostingSightingRow.job_id).in_(job_ids))
             )
         )
         .scalars()

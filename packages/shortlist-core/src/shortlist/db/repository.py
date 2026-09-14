@@ -10,11 +10,12 @@ from __future__ import annotations
 import uuid
 from collections.abc import Iterable, Sequence
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, cast
 
-from sqlalchemy import func, select, update
+from sqlalchemy import CursorResult, func, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlmodel import col
 
 from shortlist.db.models import (
     UQ_ADAPTER_RUN,
@@ -145,7 +146,7 @@ class PostingRepository:
     async def get_by_dedupe_key(self, dedupe_key: str) -> JobPosting | None:
         row = (
             await self.session.execute(
-                select(JobPostingRow).where(JobPostingRow.dedupe_key == dedupe_key)
+                select(JobPostingRow).where(col(JobPostingRow.dedupe_key) == dedupe_key)
             )
         ).scalar_one_or_none()
         if row is None:
@@ -166,7 +167,7 @@ class PostingRepository:
         rows = (
             (
                 await self.session.execute(
-                    select(JobPostingRow).where(JobPostingRow.dedupe_key.in_(key_list))
+                    select(JobPostingRow).where(col(JobPostingRow.dedupe_key).in_(key_list))
                 )
             )
             .scalars()
@@ -178,7 +179,7 @@ class PostingRepository:
         sightings = (
             (
                 await self.session.execute(
-                    select(PostingSightingRow).where(PostingSightingRow.job_id.in_(ids))
+                    select(PostingSightingRow).where(col(PostingSightingRow.job_id).in_(ids))
                 )
             )
             .scalars()
@@ -198,9 +199,9 @@ class PostingRepository:
                 await self.session.execute(
                     select(JobPostingRow)
                     .where(
-                        JobPostingRow.title_key == title_key,
-                        JobPostingRow.location_key == location_key,
-                        JobPostingRow.id != exclude,
+                        col(JobPostingRow.title_key) == title_key,
+                        col(JobPostingRow.location_key) == location_key,
+                        col(JobPostingRow.id) != exclude,
                     )
                     .limit(25)
                 )
@@ -230,7 +231,7 @@ class PostingRepository:
     ) -> None:
         await self.session.execute(
             update(JobPostingRow)
-            .where(JobPostingRow.id == job_id)
+            .where(col(JobPostingRow.id) == job_id)
             .values(
                 filtered=rule is not None,
                 filter_rule=rule,
@@ -243,7 +244,7 @@ class PostingRepository:
     async def set_extraction_method(self, job_id: uuid.UUID, method: str) -> None:
         await self.session.execute(
             update(JobPostingRow)
-            .where(JobPostingRow.id == job_id)
+            .where(col(JobPostingRow.id) == job_id)
             .values(extraction_method=method, updated_at=utcnow())
         )
 
@@ -252,7 +253,7 @@ class PostingRepository:
     ) -> None:
         await self.session.execute(
             update(JobPostingRow)
-            .where(JobPostingRow.id == job_id)
+            .where(col(JobPostingRow.id) == job_id)
             .values(
                 is_agency_repost=True,
                 agency_repost_of=original,
@@ -265,7 +266,7 @@ class PostingRepository:
         return list(
             (
                 await self.session.execute(
-                    select(PostingSightingRow).where(PostingSightingRow.job_id == job_id)
+                    select(PostingSightingRow).where(col(PostingSightingRow.job_id) == job_id)
                 )
             )
             .scalars()
@@ -316,33 +317,33 @@ class PostingRepository:
         result = await self.session.execute(
             update(PostingSightingRow)
             .where(
-                PostingSightingRow.adapter.in_(list(adapters_that_succeeded)),
-                PostingSightingRow.last_seen_at < run_started_at,
+                col(PostingSightingRow.adapter).in_(list(adapters_that_succeeded)),
+                col(PostingSightingRow.last_seen_at) < run_started_at,
             )
             .values(missed_runs=PostingSightingRow.missed_runs + 1)
         )
-        return int(result.rowcount or 0)
+        return int(cast("CursorResult[Any]", result).rowcount or 0)
 
     async def close_exhausted_postings(self, threshold: int, *, now: datetime | None = None) -> int:
         """Close postings whose every sighting has gone missing ``threshold`` times."""
         closed_at = now or utcnow()
         alive = (
-            select(PostingSightingRow.job_id)
-            .where(PostingSightingRow.missed_runs < threshold)
+            select(col(PostingSightingRow.job_id))
+            .where(col(PostingSightingRow.missed_runs) < threshold)
             .distinct()
         )
         result = await self.session.execute(
             update(JobPostingRow)
             .where(
-                JobPostingRow.closed_at.is_(None),
-                JobPostingRow.id.not_in(alive),
-                JobPostingRow.id.in_(select(PostingSightingRow.job_id).distinct()),
+                col(JobPostingRow.closed_at).is_(None),
+                col(JobPostingRow.id).not_in(alive),
+                col(JobPostingRow.id).in_(select(col(PostingSightingRow.job_id)).distinct()),
             )
             .values(
                 closed_at=closed_at, status=ApplicationStatus.CLOSED.value, updated_at=closed_at
             )
         )
-        return int(result.rowcount or 0)
+        return int(cast("CursorResult[Any]", result).rowcount or 0)
 
     async def count_open(self) -> int:
         return int(
@@ -350,7 +351,7 @@ class PostingRepository:
                 await self.session.execute(
                     select(func.count())
                     .select_from(JobPostingRow)
-                    .where(JobPostingRow.closed_at.is_(None))
+                    .where(col(JobPostingRow.closed_at).is_(None))
                 )
             ).scalar_one()
         )
@@ -483,7 +484,9 @@ class AliasRepository:
     async def domain_for(self, alias_normalized: str) -> str | None:
         row = (
             await self.session.execute(
-                select(CompanyAliasRow).where(CompanyAliasRow.alias_normalized == alias_normalized)
+                select(CompanyAliasRow).where(
+                    col(CompanyAliasRow.alias_normalized) == alias_normalized
+                )
             )
         ).scalar_one_or_none()
         return row.company_domain if row else None
@@ -495,7 +498,7 @@ class AliasRepository:
         rows = (
             (
                 await self.session.execute(
-                    select(CompanyAliasRow).where(CompanyAliasRow.alias_normalized.in_(names))
+                    select(CompanyAliasRow).where(col(CompanyAliasRow.alias_normalized).in_(names))
                 )
             )
             .scalars()

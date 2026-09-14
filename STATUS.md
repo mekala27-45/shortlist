@@ -1,30 +1,36 @@
 # Build status
 
-Stopped mid Phase 1 on 14 September 2026. Everything below is current as of that
-stop. Nothing here is a stub: every module listed as done is implemented, runs,
-and has tests.
+Phase 1 is complete as of 14 September 2026. Every build order step 1 through 14
+is implemented, tested and running. Phases 2 and 3 are not started.
 
-## What runs today
+## What runs
 
     uv sync
+    docker compose up -d db          # or point SHORTLIST_DATABASE_URL at your own
     uv run alembic upgrade head
     uv run shortlist seed
-    uv run shortlist resolve-ats --replay tests/fixtures
-    uv run shortlist ingest --replay tests/fixtures --json-report var/runs/run.json
-    uv run shortlist serve                      # then http://127.0.0.1:8000/docs
-    uv run pytest -q                            # 124 passing
-    uv run ruff check packages scripts          # clean
+    uv run shortlist resolve-ats
+    uv run shortlist ingest
+    uv run shortlist serve            # http://127.0.0.1:8000/docs
+    cd web && SHORTLIST_API_URL=http://127.0.0.1:8000 npm run dev
 
-Drop `--replay tests/fixtures` once the host has outbound access to the job APIs
-and the same commands hit the real endpoints.
+Add `--replay tests/fixtures` to `resolve-ats` and `ingest` to run entirely
+offline against recorded-shape fixtures.
 
-## Done
+Quality gate, all green:
 
-| Build order step | State |
+    uv run ruff check packages tests scripts
+    uv run mypy packages/shortlist-core/src tests scripts   # strict, 109 files
+    uv run pytest -q                                        # 243 tests, 80.7% coverage
+    cd web && npx tsc --noEmit && npm run build
+
+## Phase 1, step by step
+
+| Step | State |
 |---|---|
 | 1 uv workspace, tooling, settings class, Apache licence | done |
-| 2 canonical schema, Alembic migration, database module | done |
-| 3 adapter interface, greenhouse, lever, ashby with fixture tests | done |
+| 2 canonical schema, Alembic migrations, database module | done |
+| 3 adapter interface plus greenhouse, lever, ashby with fixture tests | done |
 | 4 ATS resolver and the company_ats cache | done |
 | 5 remaining Tier 1 adapters plus the aggregator adapters | done |
 | 6 YC company list resolved through the ATS resolver | done |
@@ -33,47 +39,53 @@ and the same commands hit the real endpoints.
 | 9 normalization, dedupe key, agency repost detection | done |
 | 10 requirement extraction with caching | done |
 | 11 hard filters and the weighted scorer with the explanation builder | done |
-| 12 FastAPI read routes | done, not yet deployed |
-| 13 GitHub Actions ingestion cron | NOT STARTED |
-| 14 dashboard: Today, Pipeline board, Job detail | NOT STARTED |
+| 12 FastAPI read routes | done, not yet deployed to Fly |
+| 13 GitHub Actions ingestion cron | done, not yet enabled on a repo |
+| 14 dashboard: Today, Pipeline board, Job detail | done, not yet deployed to Vercel |
 
-Beyond the build order, also done because the spec needed them:
+Built beyond the build order because the spec needed them:
 
-- partial posting enrichment (`pipeline/enrich.py`), with a guard that raises if
-  anything ever tries to fetch LinkedIn, Indeed, Wellfound, Dice, Built In,
-  ZipRecruiter or Glassdoor
-- closed detection that distinguishes "the source did not return it" from "the
-  source failed" from "the source answered 304"
-- the golden set (`tests/golden/scorer_golden_set.yaml`), 30 hand labeled
-  postings, asserted at an 80 percent band agreement floor
+- partial posting enrichment, with a guard that raises if any code path tries to
+  fetch LinkedIn, Indeed, Wellfound, Dice, Built In, ZipRecruiter or Glassdoor
+- closed detection that separates "the source did not return it" from "the source
+  failed" from "the source answered 304" from "the source has nothing to say
+  about closure at all"
+- the golden set: 30 hand-labeled postings, 80 percent band agreement floor, plus
+  an assertion that nothing labeled skip reaches the prepared batch
+- `test_no_submit.py`: 23 grep-level assertions that no code path submits a form,
+  sends mail, spoofs a browser, rotates a proxy, solves a CAPTCHA, answers a
+  demographic question or raises the daily cap
 
-## Next, in order
+## Not done
 
-1. `.github/workflows/ingest.yml`, cron every four hours, plus a CI workflow
-   running ruff, mypy and pytest with the coverage floor.
-2. The `test_no_submit.py` grep level test. Not yet written. It belongs in CI
-   before any Phase 3 code exists, not after.
-3. `tests/test_pipeline.py`, the end to end run against a live Postgres.
-4. `tests/test_api.py` against the FastAPI app.
-5. mypy strict over the package. Not yet run; expect work.
-6. Next.js dashboard: Today, Pipeline board, Job detail. Deployed to Vercel.
-7. Docs: README with the limitations section high up,
-   `docs/setting-up-alerts.md` with the exact alert configuration per site,
-   `docs/adding-a-source.md`, `docs/ats-notes.md`, `docs/scoring.md`.
-8. Deployment: Fly for the API, Neon attached.
+Phase 1 leftovers, both deployment rather than code:
 
-## Two things to know before picking this up
+1. Deploy the API to Fly with Neon attached, and set the ingest workflow secrets.
+2. Deploy the dashboard to Vercel with `SHORTLIST_API_URL` pointing at it.
 
-**The fixtures are synthesized, not recorded.** The environment this was built
-in denies outbound access to every job API host at the egress proxy, so no live
-response could be captured. `tests/fixtures/README.md` states this and
-`shortlist record-fixtures` re-records them for real. Until that is run, the
-adapter tests prove the adapters parse the documented contract, not that the
-contract still matches reality.
+Dashboard pages the spec lists but the build order puts later: `/analytics`
+(step 29, Phase 3, and it needs outcomes to measure), `/companies` and
+`/settings`. The API routes for `/companies` exist and are tested.
+
+Then Phase 2, starting at build order step 15.
+
+## Two things to know
+
+**The fixtures were synthesized, not recorded.** The environment this was built
+in denies outbound access to every job API host, so no live response could be
+captured. `tests/fixtures/README.md` states this and `shortlist record-fixtures`
+replaces them for real. Until then the adapter tests prove each adapter parses
+its documented contract, not that the contract still matches reality.
 
 **Extraction and embeddings are running their fallback paths.** No
-`ANTHROPIC_API_KEY` and no reachable HuggingFace, so requirement extraction uses
-the vocabulary extractor and embeddings use the hashed lexical encoder. Both are
-real implementations and both stamp every row with which produced it. Set
-`SHORTLIST_ANTHROPIC_API_KEY` and install the `embeddings` extra and the primary
-paths take over with no other change.
+`ANTHROPIC_API_KEY` and no reachable HuggingFace, so requirements come from the
+vocabulary extractor and embeddings from the hashed lexical encoder. Both are
+real implementations, both stamp every row with which produced it, and both
+primary paths take over on one environment variable each.
+
+One consequence worth knowing: the vocabulary extractor can only name skills that
+are already in `config/skills.yaml`, and the candidate profile covers most of
+that file, so `missing_skills` reads empty and the skill gap analytics has
+nothing to report. The unknown-term miner fills part of that hole by surfacing
+technology-shaped words the vocabulary does not know yet. With the model
+extractor running, real gaps appear.

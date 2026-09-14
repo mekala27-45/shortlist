@@ -171,7 +171,14 @@ async def test_recruitee_reads_offers(settings: Settings, transport: ReplayTrans
 
 @pytest.mark.parametrize(
     "adapter_class",
-    [GreenhouseAdapter, LeverAdapter, AshbyAdapter, WorkableAdapter, SmartRecruitersAdapter, RecruiteeAdapter],
+    [
+        GreenhouseAdapter,
+        LeverAdapter,
+        AshbyAdapter,
+        WorkableAdapter,
+        SmartRecruitersAdapter,
+        RecruiteeAdapter,
+    ],
 )
 async def test_ats_adapter_with_no_targets_disables_itself_with_a_reason(
     adapter_class: type, settings: Settings
@@ -184,3 +191,33 @@ async def test_ats_adapter_with_no_targets_disables_itself_with_a_reason(
     result = await adapter_class([], settings=settings).fetch()
     assert result.disabled_reason is not None
     assert "config/companies.yaml" in result.disabled_reason
+
+
+async def test_a_board_that_is_gone_is_not_the_same_as_a_board_we_could_not_reach(
+    settings: Settings, transport: ReplayTransport
+) -> None:
+    """The distinction the closer depends on.
+
+    A 404 says the board was taken down, which is real information about its
+    postings. A timeout says nothing at all, and a run that learned nothing
+    must not be allowed to close anything.
+    """
+    import httpx
+
+    absent = await GreenhouseAdapter(
+        [AtsTarget("Nobody", "nobody-at-all")], settings=settings, transport=transport
+    ).fetch()
+    assert absent.succeeded is True
+    assert absent.enumerated_fully is True
+    assert absent.targets_failed == 0
+
+    class Down(httpx.AsyncBaseTransport):
+        async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+            raise httpx.ConnectTimeout("down", request=request)
+
+    unreachable = await GreenhouseAdapter(
+        [AtsTarget("Anthropic", "anthropic")], settings=settings, transport=Down()
+    ).fetch()
+    assert unreachable.succeeded is False
+    assert unreachable.enumerated_fully is False
+    assert unreachable.targets_failed == unreachable.targets_attempted == 1

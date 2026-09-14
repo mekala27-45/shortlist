@@ -6,11 +6,11 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from conftest import requires_db
 from shortlist.adapters.jsonld import CareersTarget, JsonLdCareersAdapter, extract_jsonld_blocks
 from shortlist.db.models import HttpCacheRow, RobotsCacheRow
 from shortlist.settings import Settings
 from shortlist.testing import ReplayTransport
+from tests.conftest import requires_db
 
 OSCAR = CareersTarget(
     company="Oscar Health", careers_url="https://www.hioscar.com/careers", domain="hioscar.com"
@@ -142,5 +142,5 @@ async def test_the_adapter_disables_itself_with_no_targets(
 
 
 def test_crawl_interval_cannot_be_configured_below_the_floor() -> None:
-    with pytest.raises(ValueError, match="floor is 2.0 seconds"):
+    with pytest.raises(ValueError, match=r"floor is 2\.0 seconds"):
         Settings(generic_crawl_interval_seconds=0.1)

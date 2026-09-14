@@ -96,7 +96,10 @@ class GmailClient:
             )
             raise GmailNotConfiguredError(msg)
 
-        credentials = Credentials.from_authorized_user_file(str(token_path), list(GMAIL_SCOPES))
+        # google-auth ships no annotations for this constructor.
+        credentials = Credentials.from_authorized_user_file(  # type: ignore[no-untyped-call]
+            str(token_path), list(GMAIL_SCOPES)
+        )
         if not credentials.valid:
             if credentials.expired and credentials.refresh_token:
                 credentials.refresh(Request())

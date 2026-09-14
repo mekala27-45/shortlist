@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import asyncio
 import random
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from types import TracebackType
 from typing import Any, Self
 from urllib.parse import urlparse
@@ -36,6 +36,23 @@ RETRYABLE_STATUSES: frozenset[int] = frozenset({408, 425, 429, 500, 502, 503, 50
 # skipped without a retry, because a company with no Lever board will not grow
 # one by being asked four times.
 ABSENT_STATUSES: frozenset[int] = frozenset({401, 403, 404, 410, 451})
+
+
+def effective_policy(policy: RateLimitPolicy, settings: Settings) -> RateLimitPolicy:
+    """The pacing actually applied.
+
+    Identical to the declared policy everywhere except the CI environment,
+    where every request is served by a replay transport and the only thing the
+    interval delays is a dictionary lookup. A test suite that sleeps two real
+    seconds per fixture request takes twenty minutes and stops being run.
+
+    This is deliberately keyed on ``env`` rather than on a boolean, so there is
+    no ``disable_rate_limits`` flag anywhere that could be set in production.
+    The local and production paths cannot reach this branch.
+    """
+    if settings.env == "ci":
+        return replace(policy, min_interval_seconds=0.0)
+    return policy
 
 
 class HttpError(Exception):
@@ -121,7 +138,9 @@ class HttpClient:
         self.source_name = source_name
         self.retry = retry or RetryPolicy(max_attempts=self.settings.http_max_retries)
         self.pace_by_host = pace_by_host
-        self._limiter: RateLimiter = registry.get(source_name, policy)
+        self._limiter: RateLimiter = registry.get(
+            source_name, effective_policy(policy, self.settings)
+        )
         self.requests_made = 0
 
         headers = {
