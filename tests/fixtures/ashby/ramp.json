@@ -1,0 +1,63 @@
+{
+  "apiVersion": "1",
+  "jobs": [
+    {
+      "id": "9f3c1a20-77b1-4c2e-9f18-5ad0c3e71b44",
+      "title": "Senior Machine Learning Engineer, Fraud",
+      "department": "Engineering",
+      "team": "Risk",
+      "employmentType": "FullTime",
+      "location": "New York, NY",
+      "secondaryLocations": [
+        {
+          "location": "Remote - US"
+        }
+      ],
+      "publishedAt": "2026-09-07T12:00:00Z",
+      "isListed": true,
+      "isRemote": false,
+      "descriptionHtml": "<p>Build the models that catch fraud and abuse on our card platform.</p><ul><li>Python, SQL, XGBoost, LightGBM and scikit-learn in production.</li><li>Feature engineering against streaming data with Kafka.</li><li>Deploy with Docker and Kubernetes, monitor for drift.</li><li>4+ years of applied machine learning experience.</li></ul><p>Preferred: experience with a feature store, Go, or real time inference at low latency. We care about p99 and we run postmortems.</p><p>Hybrid, 3 days per week in our New York office.</p>",
+      "jobUrl": "https://jobs.ashbyhq.com/ramp/9f3c1a20-77b1-4c2e-9f18-5ad0c3e71b44",
+      "applyUrl": "https://jobs.ashbyhq.com/ramp/9f3c1a20-77b1-4c2e-9f18-5ad0c3e71b44/application",
+      "compensation": {
+        "compensationTiers": [
+          {
+            "id": "tier-1",
+            "title": "New York",
+            "components": [
+              {
+                "summary": "$200K - $250K",
+                "componentType": "Salary",
+                "compensationType": "Salary",
+                "interval": "1 YEAR",
+                "currencyCode": "USD",
+                "minValue": 200000,
+                "maxValue": 250000
+              },
+              {
+                "summary": "0.05% - 0.12%",
+                "compensationType": "EquityPercentage",
+                "interval": "NONE",
+                "minValue": 0.05,
+                "maxValue": 0.12
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "a0d4b2e1-88c2-4d3f-a029-6be1d4f82c55",
+      "title": "Machine Learning Engineer (Unlisted Draft)",
+      "department": "Engineering",
+      "employmentType": "FullTime",
+      "location": "Remote",
+      "publishedAt": "2026-09-13T12:00:00Z",
+      "isListed": false,
+      "isRemote": true,
+      "descriptionHtml": "<p>Draft that should never be ingested.</p>",
+      "jobUrl": "https://jobs.ashbyhq.com/ramp/a0d4b2e1-88c2-4d3f-a029-6be1d4f82c55",
+      "applyUrl": "https://jobs.ashbyhq.com/ramp/a0d4b2e1-88c2-4d3f-a029-6be1d4f82c55/application"
+    }
+  ]
+}

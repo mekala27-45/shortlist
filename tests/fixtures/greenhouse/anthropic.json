@@ -1,0 +1,154 @@
+{
+  "jobs": [
+    {
+      "id": 4512001,
+      "internal_job_id": 3011,
+      "title": "Machine Learning Platform Engineer",
+      "updated_at": "2026-09-12T12:00:00Z",
+      "first_published": "2026-09-11T12:00:00Z",
+      "requisition_id": "R-3011",
+      "absolute_url": "https://boards.greenhouse.io/anthropic/jobs/4512001?gh_src=newsletter",
+      "location": {
+        "name": "San Francisco, CA or Remote (US)"
+      },
+      "metadata": [
+        {
+          "id": 1,
+          "name": "Employment Type",
+          "type": "single_select",
+          "value": "Full-time"
+        },
+        {
+          "id": 2,
+          "name": "Remote",
+          "type": "single_select",
+          "value": "Yes"
+        }
+      ],
+      "offices": [
+        {
+          "id": 1,
+          "name": "San Francisco"
+        },
+        {
+          "id": 2,
+          "name": "Remote"
+        }
+      ],
+      "departments": [
+        {
+          "id": 11,
+          "name": "Infrastructure"
+        }
+      ],
+      "content": "<p>We are looking for a Machine Learning Platform Engineer to build the\nsystems our research and production teams run models on.</p>\n<h3>What you will do</h3>\n<ul>\n<li>Own the model training and serving platform end to end, from feature pipelines through the\nmodel registry to production inference.</li>\n<li>Build and operate data pipelines in Python and PySpark over Delta Lake, orchestrated with\nAirflow.</li>\n<li>Run the deployment path: Docker images, Kubernetes, Terraform, CI through GitHub Actions,\nblue-green releases and rollback.</li>\n<li>Instrument model monitoring and drift detection, and carry the on call pager for the\nplatform.</li>\n<li>Write the design docs and postmortems that keep the team honest about latency, throughput\nand p99 on production traffic.</li>\n</ul>\n<h3>What we are looking for</h3>\n<ul>\n<li>4+ years building production machine learning or data platform systems.</li>\n<li>Strong Python and SQL. Experience with PyTorch or TensorFlow.</li>\n<li>MLflow or an equivalent model registry, and real experience with MLOps practice.</li>\n<li>Comfort with AWS or Azure, Kubernetes and Terraform.</li>\n</ul>\n<h3>Nice to have</h3>\n<ul><li>Ray, Kafka, or experience with a feature store.</li>\n<li>Experience with large language model evaluation.</li></ul>\n<p>The base salary range for this role is $180,000 to $240,000.</p>"
+    },
+    {
+      "id": 4512002,
+      "internal_job_id": 3012,
+      "title": "Research Engineer, Model Evaluation",
+      "updated_at": "2026-09-13T12:00:00Z",
+      "first_published": "2026-09-13T12:00:00Z",
+      "requisition_id": "R-3012",
+      "absolute_url": "https://boards.greenhouse.io/anthropic/jobs/4512002",
+      "location": {
+        "name": "Remote - United States"
+      },
+      "metadata": [
+        {
+          "id": 2,
+          "name": "Remote",
+          "type": "boolean",
+          "value": true
+        }
+      ],
+      "offices": [
+        {
+          "id": 2,
+          "name": "Remote"
+        }
+      ],
+      "departments": [
+        {
+          "id": 12,
+          "name": "Alignment"
+        }
+      ],
+      "content": "<p>We are building the evaluation infrastructure for our frontier models. This\nrole sits between research and engineering.</p>\n<ul>\n<li>Design and run evaluations for large language models and agentic systems, including\ntrajectory evaluation and tool use grading.</li>\n<li>Build the harness: Python, async services, FastAPI, containerized environments with\nautomated verification.</li>\n<li>Analyze RLHF and preference data, and build the dashboards the research team reads.</li>\n<li>Red team models for jailbreaks and policy violations, and turn findings into benchmarks.</li>\n</ul>\n<h3>You might be a fit if</h3>\n<ul>\n<li>You have 3+ years in machine learning engineering, model evaluation or a closely related\narea.</li>\n<li>You are strong in Python and comfortable with PyTorch and Hugging Face Transformers.</li>\n<li>You have built or maintained an eval harness, or worked on benchmarking at scale.</li>\n</ul>\n<p>Compensation for this role is $190,000 to $260,000 plus equity.</p>"
+    },
+    {
+      "id": 4512003,
+      "internal_job_id": 3013,
+      "title": "Principal Machine Learning Engineer",
+      "updated_at": "2026-09-09T12:00:00Z",
+      "first_published": "2026-09-08T12:00:00Z",
+      "requisition_id": "R-3013",
+      "absolute_url": "https://boards.greenhouse.io/anthropic/jobs/4512003",
+      "location": {
+        "name": "San Francisco, CA"
+      },
+      "metadata": [],
+      "offices": [
+        {
+          "id": 1,
+          "name": "San Francisco"
+        }
+      ],
+      "departments": [
+        {
+          "id": 11,
+          "name": "Infrastructure"
+        }
+      ],
+      "content": "<p>Principal Machine Learning Engineer. You will set technical direction for\nthe machine learning organization and mentor staff engineers.</p>\n<ul><li>10+ years of experience building production machine learning systems.</li>\n<li>Deep expertise in Python, PyTorch, distributed systems and system design.</li>\n<li>Track record of leading multi team technical initiatives.</li></ul>\n<p>This role reports to the VP of Engineering.</p>"
+    },
+    {
+      "id": 4512004,
+      "internal_job_id": 3014,
+      "title": "Machine Learning Intern, Summer 2027",
+      "updated_at": "2026-09-10T12:00:00Z",
+      "first_published": "2026-09-10T12:00:00Z",
+      "requisition_id": "R-3014",
+      "absolute_url": "https://boards.greenhouse.io/anthropic/jobs/4512004",
+      "location": {
+        "name": "New York, NY"
+      },
+      "metadata": [
+        {
+          "id": 1,
+          "name": "Employment Type",
+          "type": "single_select",
+          "value": "Internship"
+        }
+      ],
+      "offices": [
+        {
+          "id": 3,
+          "name": "New York"
+        }
+      ],
+      "departments": [
+        {
+          "id": 12,
+          "name": "Alignment"
+        }
+      ],
+      "content": "<p>Summer 2027 Machine Learning Intern.</p>\n<p>You will spend twelve weeks working with our ML team on a scoped project. Open to students\ncurrently enrolled in a Bachelor's or Master's program graduating in 2028.</p>\n<ul><li>Coursework in machine learning, Python, and statistics.</li>\n<li>Experience with scikit-learn or PyTorch from coursework or personal projects.</li></ul>"
+    },
+    {
+      "id": 4512005,
+      "title": "Broken Record With No URL",
+      "updated_at": "2026-09-13T12:00:00Z",
+      "location": {
+        "name": "Remote"
+      },
+      "metadata": [],
+      "offices": [],
+      "departments": [],
+      "content": "<p>Short.</p>"
+    }
+  ],
+  "meta": {
+    "total": 5
+  }
+}

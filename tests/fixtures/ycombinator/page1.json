@@ -1,0 +1,87 @@
+{
+  "companies": [
+    {
+      "id": 30011,
+      "name": "Chalk",
+      "slug": "chalk",
+      "website": "https://chalk.ai",
+      "oneLiner": "The data platform for machine learning.",
+      "teamSize": 28,
+      "batch": "W22",
+      "status": "Active",
+      "tags": [
+        "Machine Learning",
+        "Developer Tools",
+        "Data Engineering"
+      ],
+      "industries": [
+        "B2B"
+      ],
+      "locations": [
+        "San Francisco"
+      ]
+    },
+    {
+      "id": 30012,
+      "name": "Arcturus Labs",
+      "slug": "arcturus-labs",
+      "website": "https://arcturuslabs.com",
+      "oneLiner": "Open weight model infrastructure.",
+      "teamSize": 12,
+      "batch": "S24",
+      "status": "Active",
+      "tags": [
+        "Artificial Intelligence",
+        "Infrastructure"
+      ],
+      "industries": [
+        "B2B"
+      ],
+      "locations": [
+        "Remote"
+      ]
+    },
+    {
+      "id": 30013,
+      "name": "Tiny Consumer App",
+      "slug": "tiny-consumer-app",
+      "website": "https://tinyconsumer.example.com",
+      "oneLiner": "Photos for dogs.",
+      "teamSize": 3,
+      "batch": "S25",
+      "status": "Active",
+      "tags": [
+        "Consumer"
+      ],
+      "industries": [
+        "Consumer"
+      ],
+      "locations": [
+        "San Francisco"
+      ]
+    },
+    {
+      "id": 30014,
+      "name": "Defunct AI",
+      "slug": "defunct-ai",
+      "website": "https://defunct.example.com",
+      "oneLiner": "Was an AI company.",
+      "teamSize": 40,
+      "batch": "W21",
+      "status": "Inactive",
+      "tags": [
+        "Artificial Intelligence"
+      ],
+      "industries": [
+        "B2B"
+      ],
+      "locations": [
+        "New York"
+      ]
+    }
+  ],
+  "page": 1,
+  "totalPages": 1,
+  "nextPage": null,
+  "prevPage": null
+}

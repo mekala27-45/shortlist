@@ -1,0 +1,31 @@
+{
+  "id": "744000012345679",
+  "uuid": "bbb11111-2222-3333-4444-555566667778",
+  "name": "Machine Learning Engineer, Federal Programs",
+  "company": {
+    "identifier": "Verizon",
+    "name": "Verizon"
+  },
+  "releasedDate": "2026-08-31T12:00:00Z",
+  "location": {
+    "city": "Ashburn",
+    "region": "VA",
+    "country": "us",
+    "remote": false
+  },
+  "typeOfEmployment": {
+    "label": "Full-time"
+  },
+  "jobAd": {
+    "sections": {
+      "jobDescription": {
+        "title": "The role",
+        "text": "<p>Machine Learning Engineer supporting a federal customer.</p>\n<p>This position requires an active TS/SCI security clearance with polygraph. US citizenship is\nrequired. Applicants must be able to obtain and maintain the clearance for the duration of the\nengagement.</p>\n<ul><li>Build machine learning models in Python and PyTorch on classified data.</li>\n<li>Work with Kubernetes and Docker in an air gapped environment.</li>\n<li>5+ years of experience required.</li></ul>"
+      },
+      "qualifications": {
+        "title": "Qualifications",
+        "text": "<ul><li>Active TS/SCI clearance required.</li></ul>"
+      }
+    }
+  }
+}

@@ -1,0 +1,45 @@
+{
+  "id": "744000012345678",
+  "uuid": "aaa11111-2222-3333-4444-555566667777",
+  "name": "AI/ML Engineer, Network Intelligence",
+  "company": {
+    "identifier": "Verizon",
+    "name": "Verizon"
+  },
+  "releasedDate": "2026-09-04T12:00:00Z",
+  "location": {
+    "city": "Basking Ridge",
+    "region": "NJ",
+    "country": "us",
+    "remote": false
+  },
+  "typeOfEmployment": {
+    "label": "Full-time"
+  },
+  "experienceLevel": {
+    "label": "Mid-Senior Level"
+  },
+  "department": {
+    "label": "Technology"
+  },
+  "jobAd": {
+    "sections": {
+      "companyDescription": {
+        "title": "When you join Verizon",
+        "text": "<p>We are building the networks that move the world forward.</p>"
+      },
+      "jobDescription": {
+        "title": "What you will be doing",
+        "text": "<p>Build machine learning models that predict network faults before customers notice them.</p><ul><li>Python, SQL, PySpark and Airflow over a large telemetry lake.</li><li>Deploy models with Docker and monitor them in production.</li><li>Work with Azure and Databricks.</li></ul>"
+      },
+      "qualifications": {
+        "title": "What we are looking for",
+        "text": "<ul><li>Bachelor's degree and 4+ years of relevant experience.</li><li>Experience with PyTorch or TensorFlow.</li><li>Strong SQL and data modeling.</li><li>Hybrid schedule, 3 days per week in the office.</li></ul>"
+      },
+      "additionalInformation": {
+        "title": "Where you will be working",
+        "text": "<p>Hybrid in Basking Ridge, NJ.</p>"
+      }
+    }
+  }
+}

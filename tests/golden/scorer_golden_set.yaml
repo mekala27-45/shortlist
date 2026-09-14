@@ -1,0 +1,398 @@
+# The golden set.
+#
+# Thirty postings, each labeled by hand with the decision a person would make:
+#
+#   apply  worth preparing an application for        expect tier_a or tier_b
+#   maybe  worth seeing, not worth preparing         expect tier_b or tier_c
+#   skip   should never reach the prepared batch     expect tier_c, archive or a filter rejection
+#
+# The test asserts that the bands agree with the labels at least 80 percent of
+# the time. That is the only real check on whether the score tracks judgement,
+# because there is no benchmark for one person's job search.
+#
+# Rebuild this monthly. Label from the postings the system actually surfaced
+# that month, not from memory, and re-run the test after any weight change.
+# A set that stops being rebuilt stops meaning anything within about six weeks.
+
+version: 1
+labeled_on: 2026-09-14
+labeled_by: Ajay Mekala
+
+postings:
+  - id: g01
+    label: apply
+    company: Instacart
+    title: Machine Learning Engineer, Pricing
+    location: "Remote - US"
+    posted_days_ago: 3
+    salary: [185000, 230000]
+    description: |
+      Own the pricing models that set promotional and markdown prices across our catalog.
+      Build demand elasticity and time series forecasting models in Python and SQL, train
+      them on Databricks with PySpark over Delta Lake, track them with MLflow, and ship
+      them behind a FastAPI service. You will own the A/B testing harness that measures
+      revenue impact and the model monitoring that catches drift. Requirements: 4+ years
+      of applied machine learning in retail, e-commerce or marketplace pricing. Strong
+      Python, SQL, scikit-learn and XGBoost. Experience with Airflow and Docker. Our stack
+      is Python and Go, we write design docs, we run postmortems and we watch p99 latency
+      on production traffic.
+
+  - id: g02
+    label: apply
+    company: Ramp
+    title: MLOps Engineer, ML Platform
+    location: "New York, NY"
+    posted_days_ago: 5
+    salary: [190000, 240000]
+    description: |
+      Build and operate the platform our machine learning teams ship on. Terraform
+      everything. Our stack is AWS, Kubernetes, Docker, Airflow and MLflow. You will build
+      CI/CD for models with pytest and staged rollout, own the feature store and the data
+      quality checks that guard it, and cut the time from a data scientist having an idea
+      to that idea running on production traffic. Required: 4+ years in MLOps, platform
+      engineering or data engineering. Python, SQL, Bash, Docker, Kubernetes, Terraform.
+      Experience with Databricks or an equivalent lakehouse. Hybrid, 3 days per week in
+      our New York office.
+
+  - id: g03
+    label: apply
+    company: Monte Carlo
+    title: Machine Learning Engineer, Data Quality
+    location: "Remote - US"
+    posted_days_ago: 8
+    salary: [175000, 215000]
+    description: |
+      Build the anomaly detection and forecasting models behind our data observability
+      platform. Python, SQL, Snowflake and dbt. Time series anomaly detection at scale
+      over customer warehouses. 3+ years of machine learning engineering. Experience with
+      Airflow, data quality testing and data validation. We use Docker, Kubernetes and
+      Terraform. You will own models on production traffic and write the design docs for
+      them. Preferred: experience with Delta Lake or Iceberg, and with model monitoring.
+
+  - id: g04
+    label: apply
+    company: Anthropic
+    title: Machine Learning Platform Engineer
+    location: "Remote - US"
+    posted_days_ago: 2
+    salary: [200000, 260000]
+    description: |
+      Own the model training and serving platform end to end, from feature pipelines
+      through the model registry to production inference. Build data pipelines in Python
+      and PySpark over Delta Lake orchestrated with Airflow. Run the deployment path:
+      Docker, Kubernetes, Terraform, CI through GitHub Actions, blue-green releases and
+      rollback. Instrument model monitoring and drift detection and carry the pager.
+      Requirements: 4+ years building production machine learning or data platform
+      systems. Strong Python and SQL, PyTorch, MLflow, AWS or Azure.
+
+  - id: g05
+    label: apply
+    company: Handshake AI
+    title: Machine Learning Engineer, Model Evaluation
+    location: "Remote - US"
+    posted_days_ago: 4
+    description: |
+      Design and run evaluations for large language models and agentic systems, including
+      trajectory evaluation and tool use grading. Build the harness in Python with async
+      services and FastAPI, and containerized environments with automated verification.
+      Analyze RLHF and DPO preference data and build the dashboards the research team
+      reads. Red team models for jailbreaks and policy violations. 3+ years in machine
+      learning engineering or model evaluation. Strong Python, PyTorch and Hugging Face
+      Transformers. We use Kubernetes and we care about latency on production traffic.
+
+  - id: g06
+    label: apply
+    company: Chalk
+    title: Machine Learning Engineer, Platform
+    location: "Remote - US"
+    posted_days_ago: 12
+    description: |
+      Build feature pipelines and the low latency serving path behind them. Python and Go.
+      We run on Kubernetes with Terraform and we deploy with Docker. 3+ years building
+      production systems. Strong Python, SQL and data modeling. Experience with Spark,
+      Airflow or dbt. You will own services on production traffic, write the design docs
+      and run the postmortems. Preferred: experience with a feature store or with MLflow.
+
+  - id: g07
+    label: apply
+    company: Wayfair
+    title: Senior Machine Learning Engineer, Forecasting
+    location: "Boston, MA (Remote)"
+    posted_days_ago: 9
+    salary: [170000, 205000]
+    description: |
+      Build demand forecasting models that drive inventory and supply chain decisions.
+      Time series forecasting with ARIMA, Prophet and gradient boosting. Python, SQL,
+      PySpark, Airflow. Deploy with Docker and monitor for drift with MLflow. 4+ years of
+      applied machine learning. Experience with a lakehouse and with feature engineering
+      at scale. We use AWS, we write design docs and we watch throughput on production
+      traffic.
+
+  - id: g08
+    label: apply
+    company: Verizon
+    title: AI/ML Engineer, Network Intelligence
+    location: "Basking Ridge, NJ"
+    posted_days_ago: 10
+    description: |
+      Build machine learning models that predict network faults before customers notice
+      them. Python, SQL, PySpark and Airflow over a large telemetry lake. Deploy models
+      with Docker and monitor them in production with MLflow. Work with Azure and
+      Databricks. Bachelor's degree and 4+ years of relevant experience. Experience with
+      PyTorch or TensorFlow. Strong SQL and data modeling. Hybrid schedule, 3 days per
+      week in the office.
+
+  - id: g09
+    label: maybe
+    company: Fivetran
+    title: Senior Machine Learning Engineer
+    location: "Remote - US"
+    posted_days_ago: 20
+    salary: [180000, 230000]
+    description: |
+      Own machine learning in our connector platform. Python, Java and SQL. 5+ years of
+      experience building production machine learning. Experience with Kafka, Spark and
+      Snowflake. You will work closely with the connector team on classification and
+      schema inference problems.
+
+  - id: g10
+    label: maybe
+    company: Etsy
+    title: Senior Machine Learning Engineer, Ranking
+    location: "Brooklyn, NY (Hybrid)"
+    posted_days_ago: 6
+    description: |
+      Improve search ranking and recommendations across the marketplace. Learning to rank,
+      embeddings and vector search. Python, PyTorch, Spark. 5+ years of experience with
+      recommendation systems or search relevance. Experience with online experimentation
+      and A/B testing. Hybrid, 3 days per week in Brooklyn.
+
+  - id: g11
+    label: maybe
+    company: Oscar Health
+    title: Machine Learning Engineer, Personalization
+    location: "New York, NY (Hybrid)"
+    posted_days_ago: 5
+    salary: [168000, 205000]
+    description: |
+      Build the models that personalize care recommendations for our members. Python, SQL,
+      scikit-learn and PyTorch. Deploy with Docker on Kubernetes and monitor with MLflow.
+      4+ years of applied machine learning experience. Hybrid, 2 days per week in our New
+      York office. Our stack is Python and Go, we write design docs and we run postmortems.
+
+  - id: g12
+    label: maybe
+    company: Cribl
+    title: Machine Learning Engineer
+    location: "Remote - US"
+    posted_days_ago: 6
+    salary: [165000, 205000]
+    description: |
+      Build the models behind our observability pipeline product. Python, Go, Kubernetes
+      and AWS. Anomaly detection on telemetry at scale. 4+ years of machine learning
+      engineering. Experience with Kafka and streaming data. Our stack is Go and Python.
+      We use Terraform and we run postmortems on every incident.
+
+  - id: g13
+    label: maybe
+    company: Databricks
+    title: Senior Data Engineer
+    location: "Remote - US"
+    posted_days_ago: 12
+    description: |
+      Build and own the pipelines that move every event we generate into the warehouse.
+      Python, SQL, Spark, Airflow, dbt, Kafka. Snowflake and Delta Lake. Data modeling and
+      data quality testing. 5+ years of data engineering experience. We use Terraform and
+      Docker. You will be on call for the pipelines you own.
+
+  - id: g14
+    label: maybe
+    company: Bloomberg
+    title: Machine Learning Engineer, NLP
+    location: "New York, NY"
+    posted_days_ago: 14
+    description: |
+      Build natural language processing models over financial news and filings. Python,
+      PyTorch, Hugging Face Transformers. Named entity recognition, text classification
+      and embeddings. 4+ years of experience. Onsite in our New York office.
+
+  - id: g15
+    label: maybe
+    company: Astronomer
+    title: ML Platform Engineer
+    location: "Remote - US"
+    posted_days_ago: 7
+    description: |
+      Own the platform Airflow users run machine learning on. Python, Kubernetes,
+      Terraform, Airflow. Docker and CI/CD. 4+ years of platform experience. Experience
+      with MLflow or a model registry. We are remote first in the US. Our stack is Python
+      and Go, we run postmortems and we watch p99 latency on production traffic.
+
+  - id: g16
+    label: maybe
+    company: Harbor Analytics
+    title: Founding Machine Learning Engineer
+    location: "New York, NY"
+    posted_days_ago: 4
+    description: |
+      We do demand forecasting for shipping. Python, PyTorch, Airflow, Snowflake. 3+ years
+      of experience. You will be the first machine learning hire and will own the whole
+      stack from ingestion to serving.
+
+  - id: g17
+    label: skip
+    company: Anthropic
+    title: Principal Machine Learning Engineer
+    location: "San Francisco, CA"
+    posted_days_ago: 6
+    description: |
+      Set technical direction for the machine learning organization and mentor staff
+      engineers. 10+ years of experience building production machine learning systems.
+      Deep expertise in Python, PyTorch, distributed systems and system design. Track
+      record of leading multi team technical initiatives. Reports to the VP of Engineering.
+
+  - id: g18
+    label: skip
+    company: Leidos
+    title: Machine Learning Engineer, Federal Programs
+    location: "Ashburn, VA"
+    posted_days_ago: 14
+    description: |
+      This position requires an active TS/SCI security clearance with polygraph. US
+      citizenship is required. Build machine learning models in Python and PyTorch on
+      classified data. Work with Kubernetes and Docker in an air gapped environment.
+      5+ years of experience required.
+
+  - id: g19
+    label: skip
+    company: Google
+    title: Machine Learning Intern, Summer 2027
+    location: "Mountain View, CA"
+    posted_days_ago: 4
+    description: |
+      Twelve week internship working with our machine learning team on a scoped project.
+      Open to students currently enrolled in a Bachelor's or Master's program graduating
+      in 2028. Coursework in machine learning, Python and statistics.
+
+  - id: g20
+    label: skip
+    company: Databricks
+    title: Enterprise Account Executive, AI Platform
+    location: "New York, NY"
+    posted_days_ago: 3
+    description: |
+      Own a territory and close six figure deals with data science and machine learning
+      leaders. 5+ years of quota carrying SaaS sales experience required. Experience
+      selling to technical buyers in the data and AI space.
+
+  - id: g21
+    label: skip
+    company: Notion
+    title: Data Analyst, Marketing
+    location: "Remote - US"
+    posted_days_ago: 9
+    description: |
+      Build dashboards in Power BI and Tableau. Write SQL against our warehouse and answer
+      questions from stakeholders about campaign performance. 2+ years of analytics
+      experience. Comfort with spreadsheets and with presenting to non technical audiences.
+
+  - id: g22
+    label: skip
+    company: Zalando
+    title: Machine Learning Engineer, Recommendations
+    location: "Berlin, Germany"
+    posted_days_ago: 4
+    description: |
+      Build the recommendation models behind our fashion catalog. Python, PyTorch, Spark.
+      4+ years of experience. This role is based in our Berlin office. Relocation support
+      available for candidates moving to Germany.
+
+  - id: g23
+    label: skip
+    company: Meta
+    title: Research Scientist, Machine Learning (PhD)
+    location: "Menlo Park, CA"
+    posted_days_ago: 11
+    description: |
+      Conduct original research in machine learning and publish at top venues. PhD in
+      computer science, machine learning or a related field required, with a strong
+      publication record at NeurIPS, ICML or ICLR. 3+ years of research experience beyond
+      the doctorate.
+
+  - id: g24
+    label: skip
+    company: Vanguard
+    title: Machine Learning Engineering Manager
+    location: "Malvern, PA"
+    posted_days_ago: 16
+    description: |
+      Lead a team of eight machine learning engineers. Own hiring, performance and
+      delivery for the team. 8+ years of experience including 3+ years of people
+      management. Technical background in Python and machine learning expected but this
+      is a people management role.
+
+  - id: g25
+    label: skip
+    company: Insight Global
+    title: Machine Learning Engineer
+    location: "Jersey City, NJ"
+    posted_days_ago: 7
+    description: |
+      Our client, a large financial services firm, is seeking a Machine Learning Engineer
+      for a 12 month contract with potential to convert. Python, SQL, scikit-learn and
+      AWS. 4+ years of experience. W2 only, no C2C. Please submit your resume for
+      immediate consideration.
+
+  - id: g26
+    label: skip
+    company: Stealth Startup
+    title: Machine Learning Engineer (Equity Only)
+    location: "Remote"
+    posted_days_ago: 2
+    description: |
+      Join our founding team. This role is unpaid until we close our seed round, with
+      equity compensation only. Python and PyTorch. You will own the model stack.
+
+  - id: g27
+    label: skip
+    company: Cognizant
+    title: Senior Machine Learning Engineer
+    location: "Chennai, India"
+    posted_days_ago: 8
+    description: |
+      Build machine learning solutions for Fortune 500 clients. Python, SQL, Spark and
+      Azure. 6+ years of experience. This role is based in our Chennai delivery center.
+
+  - id: g28
+    label: skip
+    company: Northwell Health
+    title: Clinical Data Analyst
+    location: "New Hyde Park, NY"
+    posted_days_ago: 13
+    description: |
+      Analyze clinical outcomes data and build reports for hospital leadership. SQL, Excel
+      and Tableau. 3+ years in healthcare analytics. Onsite five days a week.
+
+  - id: g29
+    label: skip
+    company: Apex Systems
+    title: AI/ML Engineer - W2 Only
+    location: "Remote"
+    posted_days_ago: 5
+    description: |
+      Our client is looking for an AI/ML Engineer for a 6 month contract. Python, PyTorch,
+      AWS SageMaker. 5+ years of experience. This is a W2 contract position with no
+      benefits. Submit your resume today for immediate consideration by our recruiting
+      team.
+
+  - id: g30
+    label: skip
+    company: Peloton
+    title: Staff Machine Learning Engineer, Recommendations
+    location: "New York, NY"
+    posted_days_ago: 18
+    description: |
+      Set the technical direction for our recommendations organization. 9+ years of
+      experience building large scale recommendation systems. Deep expertise in Python,
+      PyTorch, distributed training and system design. You will mentor senior engineers
+      and own the multi year roadmap.

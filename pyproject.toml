@@ -1,0 +1,99 @@
+[project]
+name = "shortlist-workspace"
+version = "0.1.0"
+description = "Personal job pipeline: ingest, score, tailor, fill, track."
+requires-python = ">=3.12"
+dependencies = ["shortlist-core"]
+
+[tool.uv.workspace]
+members = ["packages/*"]
+
+[tool.uv.sources]
+shortlist-core = { workspace = true }
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "pytest-asyncio>=0.24",
+    "pytest-cov>=5.0",
+    "ruff>=0.7",
+    "mypy>=1.13",
+    "types-PyYAML>=6.0",
+    "types-python-dateutil>=2.9",
+    "testcontainers[postgres]>=4.8",
+]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+src = ["packages/shortlist-core/src", "tests"]
+
+[tool.ruff.lint]
+select = [
+    "E", "W", "F", "I", "N", "UP", "B", "A", "C4", "DTZ", "T20",
+    "SIM", "RET", "ARG", "PTH", "ERA", "PL", "RUF", "ASYNC", "S", "BLE", "SLF",
+]
+ignore = [
+    "E501",     # line length is handled by the formatter
+    "PLR0913",  # argument count, adapters legitimately take many
+    "PLR2004",  # magic values in scoring maths are named in config
+    "S101",     # assert, used in tests
+    "RUF001",   # ambiguous unicode, we deliberately ban some characters
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S105", "S106", "PLR0915", "ARG001", "ARG002"]
+"packages/shortlist-core/src/shortlist/db/migrations/*" = ["ERA001", "N999", "A002"]
+# The CLI imports lazily on purpose: a --help invocation should not pay for
+# asyncpg, numpy and the Google client libraries.
+"packages/shortlist-core/src/shortlist/cli.py" = ["T201", "PLC0415"]
+"scripts/*" = ["T201", "S603", "S607"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["shortlist"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+warn_unreachable = true
+plugins = ["pydantic.mypy"]
+mypy_path = "packages/shortlist-core/src"
+explicit_package_bases = true
+namespace_packages = true
+exclude = ["packages/shortlist-core/src/shortlist/db/migrations/versions/.*"]
+
+[[tool.mypy.overrides]]
+module = [
+    "sqlmodel.*", "alembic.*", "testcontainers.*", "googleapiclient.*",
+    "google_auth_oauthlib.*", "google.*", "sentence_transformers.*",
+    "selectolax.*", "anthropic.*",
+]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+addopts = "-q --strict-markers --strict-config"
+markers = [
+    "integration: requires a live Postgres, skipped when SHORTLIST_TEST_DATABASE_URL is unset",
+    "network: requires outbound network access, deselected by default",
+]
+filterwarnings = ["error::DeprecationWarning:shortlist.*"]
+
+[tool.coverage.run]
+source = ["packages/shortlist-core/src/shortlist"]
+branch = true
+omit = ["*/db/migrations/*", "*/__main__.py"]
+
+[tool.coverage.report]
+fail_under = 80
+show_missing = true
+skip_covered = true
+exclude_lines = [
+    "pragma: no cover",
+    "if TYPE_CHECKING:",
+    "raise NotImplementedError",
+    "@overload",
+    "\\.\\.\\.$",
+]

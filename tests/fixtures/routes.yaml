@@ -1,0 +1,102 @@
+# Fixture routes for the replay transport.
+#
+# First match wins, so a specific board is declared before the catch-all that
+# answers 404 for every other board on that ATS. That ordering is what lets the
+# fixtures exercise the path an adapter takes when a company has no board there.
+#
+# See README.md in this directory for where these payloads came from.
+
+routes:
+  # --- Greenhouse -------------------------------------------------------
+  - pattern: "^https://boards-api\\.greenhouse\\.io/v1/boards/anthropic/jobs(\\?|$)"
+    file: greenhouse/anthropic.json
+  - pattern: "^https://boards-api\\.greenhouse\\.io/v1/boards/databricks/jobs(\\?|$)"
+    file: greenhouse/databricks.json
+  - pattern: "^https://boards-api\\.greenhouse\\.io/v1/boards/[^/]+/jobs"
+    status: 404
+    content_type: application/json
+    body: '{"error":"Not found"}'
+
+  # --- Lever ------------------------------------------------------------
+  - pattern: "^https://api\\.lever\\.co/v0/postings/scale(\\?|$)"
+    file: lever/scale.json
+  # A board that has started answering with an HTML sign-in page under a 200.
+  # The client must reject this rather than reading it as an empty board.
+  - pattern: "^https://api\\.lever\\.co/v0/postings/signin-wall(\\?|$)"
+    content_type: text/html
+    body: "<!doctype html><html><body><form>Sign in to continue</form></body></html>"
+  - pattern: "^https://api\\.lever\\.co/v0/postings/"
+    status: 404
+
+  # --- Ashby ------------------------------------------------------------
+  - pattern: "^https://api\\.ashbyhq\\.com/posting-api/job-board/ramp(\\?|$)"
+    file: ashby/ramp.json
+  - pattern: "^https://api\\.ashbyhq\\.com/posting-api/job-board/"
+    status: 404
+
+  # --- Workable ---------------------------------------------------------
+  - pattern: "^https://apply\\.workable\\.com/api/v1/widget/accounts/tecton(\\?|$)"
+    file: workable/tecton.json
+  - pattern: "^https://apply\\.workable\\.com/api/v1/widget/accounts/"
+    status: 404
+
+  # --- SmartRecruiters --------------------------------------------------
+  - pattern: "^https://api\\.smartrecruiters\\.com/v1/companies/[Vv]erizon/postings/744000012345678"
+    file: smartrecruiters/verizon_detail_1.json
+  - pattern: "^https://api\\.smartrecruiters\\.com/v1/companies/[Vv]erizon/postings/744000012345679"
+    file: smartrecruiters/verizon_detail_2.json
+  - pattern: "^https://api\\.smartrecruiters\\.com/v1/companies/[Vv]erizon/postings"
+    file: smartrecruiters/verizon_list.json
+  - pattern: "^https://api\\.smartrecruiters\\.com/v1/companies/"
+    status: 404
+
+  # --- Recruitee --------------------------------------------------------
+  - pattern: "^https://chalk\\.recruitee\\.com/api/offers/"
+    file: recruitee/chalk.json
+  - pattern: "^https://[^.]+\\.recruitee\\.com/api/offers/"
+    status: 404
+
+  # --- Aggregators ------------------------------------------------------
+  - pattern: "^https://remotive\\.com/api/remote-jobs.*category=software-dev"
+    file: remotive/software-dev.json
+  - pattern: "^https://remotive\\.com/api/remote-jobs.*category=data"
+    file: remotive/data.json
+  - pattern: "^https://remoteok\\.com/api"
+    file: remoteok/index.json
+  - pattern: "^https://arbeitnow\\.com/api/job-board-api"
+    file: arbeitnow/page1.json
+  - pattern: "^https://himalayas\\.app/jobs/api.*offset=0"
+    file: himalayas/page1.json
+  - pattern: "^https://himalayas\\.app/jobs/api"
+    body: '{"jobs":[]}'
+  - pattern: "^https://hn\\.algolia\\.com/api/v1/search_by_date"
+    file: hn_hiring/search.json
+  - pattern: "^https://hn\\.algolia\\.com/api/v1/items/41900001"
+    file: hn_hiring/item_41900001.json
+
+  # --- Y Combinator -----------------------------------------------------
+  - pattern: "^https://api\\.ycombinator\\.com/v0\\.1/companies\\?page=1"
+    file: ycombinator/page1.json
+  - pattern: "^https://api\\.ycombinator\\.com/v0\\.1/companies"
+    body: '{"companies":[],"page":2,"totalPages":1,"nextPage":null}'
+
+  # --- Career pages and robots.txt --------------------------------------
+  - pattern: "^https://www\\.hioscar\\.com/robots\\.txt"
+    file: jsonld/hioscar_robots.txt
+    content_type: text/plain
+  - pattern: "^https://www\\.hioscar\\.com/careers"
+    file: jsonld/hioscar_careers.html
+    content_type: text/html
+    headers:
+      ETag: '"oscar-v3"'
+  - pattern: "^https://careers\\.blocked-example\\.com/robots\\.txt"
+    file: jsonld/blocked_robots.txt
+    content_type: text/plain
+  - pattern: "^https://careers\\.blocked-example\\.com/"
+    file: jsonld/blocked_careers.html
+    content_type: text/html
+  # Every other robots.txt: absent, which means no restrictions.
+  - pattern: "/robots\\.txt$"
+    status: 404
+    content_type: text/plain
+    body: "not found"

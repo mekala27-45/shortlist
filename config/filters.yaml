@@ -1,0 +1,119 @@
+# Hard filters.
+#
+# Cheap, applied before scoring, and they remove most of the volume. Every rule
+# logs its verdict with a reason and the verdict is stored on the posting row,
+# so "why did this never reach me" is one query and nothing disappears silently.
+#
+# action: reject  the posting is stored, filtered and never surfaced
+# action: flag    the posting continues to scoring, carrying a visible flag
+#
+# enabled: false turns a rule off without deleting it, so the history of what
+# was tried stays readable.
+
+version: 1
+
+rules:
+  - id: requires_clearance
+    action: reject
+    enabled: true
+    reason: "requires a security clearance"
+
+  - id: requires_citizenship
+    action: reject
+    enabled: true
+    reason: "requires US citizenship"
+
+  - id: seniority_out_of_band
+    action: reject
+    enabled: true
+    reject_seniority: [principal, director, manager, vp]
+    reason: "seniority is above the target band"
+
+  - id: experience_ceiling
+    action: reject
+    enabled: true
+    max_min_years: 8
+    reason: "asks for more than eight years of experience"
+
+  - id: onsite_outside_commute
+    action: reject
+    enabled: true
+    reason: "onsite outside the NYC metro commute set"
+    # Onsite roles are rejected unless the location is in this set. A posting
+    # with no parseable location is never rejected by this rule: an unparsed
+    # location string is a parser gap, and rejecting a good role over one is
+    # the expensive mistake.
+    commute_states: [NJ, NY, CT]
+    commute_cities:
+      - new york
+      - manhattan
+      - brooklyn
+      - queens
+      - bronx
+      - staten island
+      - long island city
+      - jersey city
+      - newark
+      - hoboken
+      - teaneck
+      - hackensack
+      - paramus
+      - fort lee
+      - englewood
+      - secaucus
+      - weehawken
+      - edgewater
+      - parsippany
+      - morristown
+      - iselin
+      - edison
+      - princeton
+      - stamford
+      - greenwich
+      - white plains
+      - yonkers
+      - new brunswick
+      - piscataway
+      - basking ridge
+      - bridgewater
+      - warren
+      - berkeley heights
+      - murray hill
+      - short hills
+      - summit
+
+  - id: posting_too_old
+    action: reject
+    enabled: true
+    max_age_days: 45
+    reason: "posted more than 45 days ago"
+
+  - id: disqualifying_red_flag
+    action: reject
+    enabled: true
+    red_flags: [unpaid, commission_only, pay_to_apply, unpaid_trial]
+    reason: "carries a disqualifying red flag"
+
+  - id: employment_type_intern
+    action: reject
+    enabled: true
+    reject_employment_types: [intern]
+    reason: "internship"
+
+  # Deliberately a flag rather than a rejection. Tune this once you have decided
+  # how you want to handle the future sponsorship question; the dashboard shows
+  # the count of flagged roles so the cost of the setting stays visible.
+  - id: will_not_sponsor
+    action: flag
+    enabled: true
+    reason: "the posting states it will not sponsor"
+
+  - id: agency_repost
+    action: flag
+    enabled: true
+    reason: "posted by a staffing agency rather than the employer"
+
+  - id: non_target_role
+    action: reject
+    enabled: true
+    reason: "the title is not an engineering role"

@@ -1,0 +1,415 @@
+"""Scoring, including the golden set.
+
+The golden set is the only real check on whether the fit score tracks the
+user's judgement. Everything else here checks that a component does the
+arithmetic it claims to.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+import pytest
+import yaml
+
+from shortlist.dedupe.agency import AgencyList, classify_repost
+from shortlist.extract.normalize import normalize_requirements
+from shortlist.extract.providers import VocabularyExtractor
+from shortlist.extract.vocabulary import load_vocabulary
+from shortlist.normalize.posting import normalize_posting
+from shortlist.schema.canonical import JobPosting
+from shortlist.schema.enums import ScoreBand, Seniority, SourceTier, SponsorshipStatement
+from shortlist.schema.raw import RawPosting
+from shortlist.schema.requirements import Requirements
+from shortlist.score.candidate import load_candidate
+from shortlist.score.config import load_filter_config, load_scoring_config
+from shortlist.score.embeddings import Calibration, HashedLexicalEncoder, cosine
+from shortlist.score.filters import apply_filters
+from shortlist.score.scorer import ScoringInputs, score_posting
+
+CONFIG = Path("config")
+GOLDEN = Path("tests/golden/scorer_golden_set.yaml")
+NOW = datetime(2026, 9, 14, 12, tzinfo=UTC)
+
+# Bands each label is allowed to land in. "apply" must reach the prepared batch,
+# "skip" must never reach it, and "maybe" is the honest middle.
+ACCEPTABLE: dict[str, set[str]] = {
+    "apply": {ScoreBand.TIER_A.value, ScoreBand.TIER_B.value},
+    "maybe": {ScoreBand.TIER_B.value, ScoreBand.TIER_C.value},
+    "skip": {ScoreBand.TIER_C.value, ScoreBand.ARCHIVE.value, "filtered"},
+}
+AGREEMENT_FLOOR = 0.80
+
+
+@pytest.fixture(scope="module")
+def scoring_parts() -> dict[str, Any]:
+    vocabulary = load_vocabulary(CONFIG / "skills.yaml")
+    return {
+        "vocabulary": vocabulary,
+        "config": load_scoring_config(CONFIG / "scoring.yaml"),
+        "filters": load_filter_config(CONFIG / "filters.yaml"),
+        "candidate": load_candidate(CONFIG / "candidate.yaml"),
+        "extractor": VocabularyExtractor(vocabulary),
+        "encoder": HashedLexicalEncoder(384),
+        "agencies": AgencyList.from_file(CONFIG / "agencies.yaml"),
+    }
+
+
+def _build(entry: dict[str, Any]) -> RawPosting:
+    salary = entry.get("salary") or [None, None]
+    return RawPosting(
+        adapter="golden",
+        source_tier=SourceTier.ATS,
+        fetched_at=NOW,
+        company=entry["company"],
+        title=entry["title"],
+        apply_url=f"https://boards.greenhouse.io/golden/jobs/{entry['id']}",
+        location_raw=entry["location"],
+        description_raw=entry["description"],
+        posted_at=NOW - timedelta(days=int(entry.get("posted_days_ago", 5))),
+        salary_min=salary[0],
+        salary_max=salary[1],
+        salary_currency="USD" if salary[0] else None,
+        salary_period_raw="year" if salary[0] else None,
+    )
+
+
+def _score_set(entries: list[dict[str, Any]], parts: dict[str, Any]) -> list[tuple[dict[str, Any], JobPosting, str]]:
+    """Score the whole set the way the pipeline does: filter, then calibrate, then score.
+
+    The semantic component ranks a posting inside a distribution. Scoring one
+    posting against an empty distribution measures the rescale constants rather
+    than the posting, so the set is scored as a batch exactly as a run is.
+    """
+    encoder = parts["encoder"]
+    reference = encoder.encode(parts["candidate"].semantic_profile)
+
+    prepared: list[tuple[dict[str, Any], JobPosting, Any]] = []
+    results: list[tuple[dict[str, Any], JobPosting, str]] = []
+
+    for entry in entries:
+        posting = normalize_posting(_build(entry), now=NOW)
+        output = asyncio.run(
+            parts["extractor"].extract(
+                title=posting.title,
+                company=posting.company_raw,
+                location=posting.location.display,
+                description=posting.description_raw,
+            )
+        )
+        # Exactly what the pipeline does: an extractor emits whatever the
+        # description called a skill, and normalization folds it onto the
+        # canonical ids the scorer compares.
+        posting.requirements = normalize_requirements(output.requirements, parts["vocabulary"])
+        # The pipeline flags agency reposts before filtering, and the flag is
+        # what keeps a staffing firm's copy of someone else's requisition out of
+        # the prepared batch.
+        if parts["agencies"].matches(posting.company_raw):
+            posting.is_agency_repost = classify_repost(posting, [], parts["agencies"]).is_repost
+        outcome = apply_filters(posting, parts["filters"], now=NOW)
+        if outcome.rejected:
+            results.append((entry, posting, "filtered"))
+            continue
+        prepared.append((entry, posting, outcome))
+
+    similarities = {
+        posting.id: cosine(encoder.encode(posting.description_raw), reference)
+        for _entry, posting, _outcome in prepared
+    }
+    calibration = Calibration.from_batch("test", list(similarities.values()))
+
+    for entry, posting, outcome in prepared:
+        posting.score = score_posting(
+            posting,
+            ScoringInputs(
+                candidate=parts["candidate"],
+                config=parts["config"],
+                vocabulary=parts["vocabulary"],
+                calibration=calibration,
+                semantic_similarity=similarities[posting.id],
+            ),
+            flags=outcome.flags,
+        )
+        results.append((entry, posting, posting.score.band.value))
+    return results
+
+
+@pytest.fixture(scope="module")
+def golden_results(scoring_parts: dict[str, Any]) -> list[tuple[dict[str, Any], JobPosting, str]]:
+    data = yaml.safe_load(GOLDEN.read_text(encoding="utf-8"))
+    assert len(data["postings"]) >= 30, (
+        "the golden set needs at least thirty postings to mean anything"
+    )
+    return _score_set(data["postings"], scoring_parts)
+
+
+def test_golden_set_bands_agree_with_the_labels(
+    golden_results: list[tuple[dict[str, Any], JobPosting, str]],
+) -> None:
+    disagreements: list[str] = []
+    for entry, posting, band in golden_results:
+        if band not in ACCEPTABLE[entry["label"]]:
+            score = f"{posting.score.total:.0f}" if posting.score else "filtered"
+            disagreements.append(
+                f"{entry['id']} {entry['company']} {entry['title']!r}: "
+                f"labeled {entry['label']}, scored {score} -> {band}"
+            )
+
+    agreement = 1 - len(disagreements) / len(golden_results)
+    assert agreement >= AGREEMENT_FLOOR, (
+        f"band agreement {agreement:.0%} is below the {AGREEMENT_FLOOR:.0%} floor.\n"
+        + "\n".join(disagreements)
+    )
+
+
+def _reaches_prepared_batch(posting: JobPosting, band: str) -> bool:
+    """What /jobs/today actually returns.
+
+    Band alone is not the gate: agency reposts are excluded by the query that
+    builds the batch, which is why the flag exists rather than a rejection.
+    """
+    return band in {ScoreBand.TIER_A.value, ScoreBand.TIER_B.value} and not posting.is_agency_repost
+
+
+def test_no_skip_labeled_posting_reaches_the_prepared_batch(
+    golden_results: list[tuple[dict[str, Any], JobPosting, str]],
+) -> None:
+    """A false positive costs an application. This is the expensive direction."""
+    leaked = [
+        f"{entry['id']} {entry['company']} {entry['title']} -> {band}"
+        for entry, posting, band in golden_results
+        if entry["label"] == "skip" and _reaches_prepared_batch(posting, band)
+    ]
+    assert not leaked, "skip-labeled postings reached the prepared batch:\n" + "\n".join(leaked)
+
+
+def test_a_staffing_firm_posting_is_flagged_rather_than_scored_out(
+    golden_results: list[tuple[dict[str, Any], JobPosting, str]],
+) -> None:
+    """Flagged, not deleted, and kept out of the batch by the flag.
+
+    The heuristic will be wrong sometimes, and a deleted row cannot be inspected
+    when it is.
+    """
+    agency = next(
+        (p for e, p, _b in golden_results if e["id"] == "g25"),
+        None,
+    )
+    assert agency is not None
+    assert agency.is_agency_repost is True
+    assert agency.score is not None, "flagged, not rejected: it still carries a score"
+
+
+def test_every_apply_labeled_posting_outscores_every_skip_labeled_one(
+    golden_results: list[tuple[dict[str, Any], JobPosting, str]],
+) -> None:
+    """Rank order matters more than the absolute numbers.
+
+    The bands can be retuned in an afternoon. An ordering that puts a sales role
+    above a pricing role means the components are measuring the wrong thing.
+    """
+    applies = [p.score.total for e, p, b in golden_results if e["label"] == "apply" and p.score]
+    skips = [p.score.total for e, p, b in golden_results if e["label"] == "skip" and p.score]
+    assert applies, "no apply-labeled postings survived the filters"
+    assert min(applies) > max(skips, default=0.0)
+
+
+# --- Component behaviour --------------------------------------------------
+
+
+def _posting(**kwargs: Any) -> JobPosting:
+    base = {
+        "adapter": "test",
+        "source_tier": SourceTier.ATS,
+        "fetched_at": NOW,
+        "company": "Example",
+        "title": "Machine Learning Engineer",
+        "apply_url": "https://boards.greenhouse.io/example/jobs/1",
+        "location_raw": "Remote - US",
+        "description_raw": "Python and SQL. " * 40,
+        "posted_at": NOW - timedelta(days=3),
+    }
+    base.update(kwargs)
+    return normalize_posting(RawPosting(**base), now=NOW)  # type: ignore[arg-type]
+
+
+def _inputs(parts: dict[str, Any], **overrides: Any) -> ScoringInputs:
+    defaults: dict[str, Any] = {
+        "candidate": parts["candidate"],
+        "config": parts["config"],
+        "vocabulary": parts["vocabulary"],
+        "calibration": Calibration("test", [], 0),
+        "semantic_similarity": 0.3,
+    }
+    defaults.update(overrides)
+    return ScoringInputs(**defaults)
+
+
+def test_scorer_receives_canonical_skill_ids_not_labels(scoring_parts: dict[str, Any]) -> None:
+    """Thirty points of the score depend on this and its failure is silent.
+
+    An extractor emits "PyTorch"; the candidate profile holds "pytorch". Without
+    normalization in between, coverage reads zero on every posting and nothing
+    errors.
+    """
+    posting = _posting()
+    raw = Requirements(required_skills=["Python", "SQL", "PyTorch"])
+    posting.requirements = normalize_requirements(raw, scoring_parts["vocabulary"])
+    assert posting.requirements.required_skills == ["python", "sql", "pytorch"]
+
+    component = next(
+        c for c in score_posting(posting, _inputs(scoring_parts)).components
+        if c.name == "skill_coverage"
+    )
+    assert component.points > 0
+
+
+def test_every_component_is_stored_with_its_points(scoring_parts: dict[str, Any]) -> None:
+    posting = _posting()
+    posting.requirements = Requirements(required_skills=["python", "sql", "pytorch"])
+    score = score_posting(posting, _inputs(scoring_parts))
+
+    names = {c.name for c in score.components}
+    assert names == {
+        "title_match",
+        "skill_coverage",
+        "semantic_fit",
+        "seniority_fit",
+        "domain_bonus",
+        "company_signal",
+    }
+    assert abs(sum(c.points for c in score.components) - score.total) < 0.05
+    assert all(c.detail for c in score.components), "every component must explain itself"
+
+
+def test_missing_skills_are_stored_because_they_are_the_actionable_part(
+    scoring_parts: dict[str, Any],
+) -> None:
+    posting = _posting()
+    posting.requirements = Requirements(
+        required_skills=["python", "sql", "ray", "dagster", "kubernetes"]
+    )
+    score = score_posting(posting, _inputs(scoring_parts))
+    assert "Ray" in score.missing_skills
+    assert "Python" in score.matched_skills
+
+
+def test_skill_coverage_falls_back_to_neutral_when_extraction_found_almost_nothing(
+    scoring_parts: dict[str, Any],
+) -> None:
+    """Reporting 0 or 100 from two extracted skills is worse than admitting ignorance."""
+    posting = _posting()
+    posting.requirements = Requirements(required_skills=["python"])
+    component = next(
+        c for c in score_posting(posting, _inputs(scoring_parts)).components
+        if c.name == "skill_coverage"
+    )
+    assert "neutral" in component.detail
+
+
+def test_seniority_is_a_curve_not_a_cliff(scoring_parts: dict[str, Any]) -> None:
+    def seniority_points(years: int) -> float:
+        posting = _posting()
+        posting.requirements = Requirements(min_years_experience=years)
+        return next(
+            c for c in score_posting(posting, _inputs(scoring_parts)).components
+            if c.name == "seniority_fit"
+        ).points
+
+    assert seniority_points(4) > seniority_points(6) > seniority_points(8)
+    assert seniority_points(6) > 0, "six years against four is a penalty, not a rejection"
+
+
+def test_a_phd_gated_research_title_is_penalised(scoring_parts: dict[str, Any]) -> None:
+    plain = _posting(title="Research Scientist, Machine Learning")
+    gated = _posting(title="Research Scientist, Machine Learning (PhD)")
+    for p in (plain, gated):
+        p.requirements = Requirements(required_skills=["python", "pytorch", "sql"])
+    plain_points = next(
+        c for c in score_posting(plain, _inputs(scoring_parts)).components if c.name == "title_match"
+    ).points
+    gated_points = next(
+        c for c in score_posting(gated, _inputs(scoring_parts)).components if c.name == "title_match"
+    ).points
+    assert gated_points < plain_points
+
+
+def test_semantic_component_uses_the_percentile_once_calibrated(
+    scoring_parts: dict[str, Any],
+) -> None:
+    posting = _posting()
+    posting.requirements = Requirements(required_skills=["python", "sql", "pytorch"])
+    samples = [i / 200 for i in range(200)]
+    calibrated = Calibration("test", samples, len(samples))
+
+    component = next(
+        c
+        for c in score_posting(
+            posting, _inputs(scoring_parts, calibration=calibrated, semantic_similarity=0.5)
+        ).components
+        if c.name == "semantic_fit"
+    )
+    assert "postings seen" in component.detail
+    assert component.raw == pytest.approx(0.5, abs=0.02)
+
+
+def test_a_partial_posting_never_reaches_the_prepared_batch(
+    scoring_parts: dict[str, Any],
+) -> None:
+    """Preparing an application from a two line snippet produces a worse application."""
+    posting = _posting(description_raw="ML Engineer at Example, New York")
+    posting.requirements = Requirements(
+        required_skills=["python", "sql", "pytorch", "mlflow"],
+        domain_tags=["mlops", "platform"],
+    )
+    score = score_posting(posting, _inputs(scoring_parts, semantic_similarity=0.9))
+    assert score.band is not ScoreBand.TIER_A
+    assert "snippet" in score.band_reason
+
+
+def test_the_explanation_names_the_strongest_matches_and_the_gaps(
+    scoring_parts: dict[str, Any],
+) -> None:
+    posting = _posting()
+    posting.requirements = Requirements(
+        required_skills=["python", "sql", "pytorch", "ray"], domain_tags=["pricing"]
+    )
+    explanation = score_posting(posting, _inputs(scoring_parts)).explanation
+    assert "Strongest:" in explanation
+    assert "Missing:" in explanation
+    assert "/100" in explanation
+
+
+def test_scoring_weights_must_sum_to_one_hundred(tmp_path: Path) -> None:
+    bad = tmp_path / "scoring.yaml"
+    bad.write_text(
+        "scorer_version: '1'\nweights: {title_match: 50, skill_coverage: 20}\n"
+        "bands: {tier_a: 80, tier_b: 65, tier_c: 50}\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="sum to 70"):
+        load_scoring_config(bad)
+
+
+def test_band_thresholds_must_descend(tmp_path: Path) -> None:
+    bad = tmp_path / "scoring.yaml"
+    bad.write_text(
+        "scorer_version: '1'\nweights: {title_match: 100}\n"
+        "bands: {tier_a: 50, tier_b: 65, tier_c: 80}\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="must descend"):
+        load_scoring_config(bad)
+
+
+def test_hashed_encoder_is_deterministic_and_normalized() -> None:
+    encoder = HashedLexicalEncoder(384)
+    first = encoder.encode("python sql pytorch mlflow databricks")
+    second = encoder.encode("python sql pytorch mlflow databricks")
+    assert first == second
+    assert abs(sum(x * x for x in first) - 1.0) < 1e-9
+    assert cosine(first, encoder.encode("sales quota territory enterprise")) < 0.35
+    assert encoder.encode("") == [0.0] * 384

@@ -1,0 +1,23 @@
+{
+  "offers": [
+    {
+      "id": 918273,
+      "slug": "machine-learning-engineer-platform",
+      "title": "Machine Learning Engineer, Platform",
+      "status": "published",
+      "description": "<p>Chalk builds the data platform for machine learning teams.</p><ul><li>Python and Go. We run on Kubernetes with Terraform.</li><li>Build feature pipelines and the serving path behind them.</li></ul>",
+      "requirements": "<ul><li>3+ years building production systems.</li><li>Strong Python, SQL, Docker and Kubernetes.</li><li>Experience with Spark, Airflow or dbt is a plus.</li></ul>",
+      "location": "Remote",
+      "city": "",
+      "country_code": "US",
+      "department": "Engineering",
+      "careers_url": "https://chalk.recruitee.com/o/machine-learning-engineer-platform",
+      "careers_apply_url": "https://chalk.recruitee.com/o/machine-learning-engineer-platform/c/new",
+      "created_at": "2026-08-30T12:00:00",
+      "published_at": "2026-09-01T12:00:00",
+      "employment_type_code": "fulltime",
+      "remote": true,
+      "company_name": "Chalk"
+    }
+  ]
+}

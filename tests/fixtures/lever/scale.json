@@ -1,0 +1,72 @@
+[
+  {
+    "id": "b6a1f0c2-3d4e-4f10-9a7b-22c1d0e5f900",
+    "text": "Machine Learning Engineer, Pricing (Remote)",
+    "hostedUrl": "https://jobs.lever.co/scale/b6a1f0c2-3d4e-4f10-9a7b-22c1d0e5f900",
+    "applyUrl": "https://jobs.lever.co/scale/b6a1f0c2-3d4e-4f10-9a7b-22c1d0e5f900/apply?lever-source=Twitter",
+    "createdAt": 1789041600000,
+    "workplaceType": "remote",
+    "country": "US",
+    "categories": {
+      "commitment": "Full-time",
+      "department": "Machine Learning",
+      "location": "Remote - US",
+      "team": "Pricing Science",
+      "allLocations": [
+        "Remote - US",
+        "San Francisco"
+      ]
+    },
+    "descriptionBody": "<p>Our Pricing Science team builds the models that set promotional and clearance\nprices across the catalog. We are hiring a Machine Learning Engineer to own models in production.</p>\n<h3>Responsibilities</h3>\n<ul>\n<li>Build demand elasticity and forecasting models that drive markdown decisions across\nregions.</li>\n<li>Ship models into the merchandising API and measure their revenue impact with an A/B testing\nharness.</li>\n<li>Work in Python, SQL and PySpark on Databricks, with MLflow for tracking and the model\nregistry.</li>\n<li>Partner with merchandising and finance on what the model should optimize for.</li>\n</ul>\n<h3>Requirements</h3>\n<ul>\n<li>3 to 6 years of applied machine learning experience in retail, e-commerce or marketplace\npricing.</li>\n<li>Python, SQL, scikit-learn, XGBoost. Time series forecasting experience.</li>\n<li>Experience deploying models to production and monitoring them afterwards.</li>\n</ul>\n<p>We use Databricks, Delta Lake, Airflow and dbt. You will work on our pricing codebase from\nweek one.</p>",
+    "description": "<p>Our Pricing Science team builds the models that set promotional and clearance\nprices across the catalog. We are hiring a Machine Learning Engineer to own models in production.</p>\n<h3>Responsibilities</h3>\n<ul>\n<li>Build demand elasticity and forecasting models that drive markdown decisions across\nregions.</li>\n<li>Ship models into the merchandising API and measure their revenue impact with an A/B testing\nharness.</li>\n<li>Work in Python, SQL and PySpark on Databricks, with MLflow for tracking and the model\nregistry.</li>\n<li>Partner with merchandising and finance on what the model should optimize for.</li>\n</ul>\n<h3>Requirements</h3>\n<ul>\n<li>3 to 6 years of applied machine learning experience in retail, e-commerce or marketplace\npricing.</li>\n<li>Python, SQL, scikit-learn, XGBoost. Time series forecasting experience.</li>\n<li>Experience deploying models to production and monitoring them afterwards.</li>\n</ul>\n<p>We use Databricks, Delta Lake, Airflow and dbt. You will work on our pricing codebase from\nweek one.</p>",
+    "lists": [
+      {
+        "text": "What you will need",
+        "content": "<ul><li>Python, SQL, PySpark</li><li>MLflow and Databricks</li><li>Airflow</li></ul>"
+      }
+    ],
+    "additional": "<p>Scale AI is an equal opportunity employer.</p>",
+    "openingPlain": "Pricing Science"
+  },
+  {
+    "id": "c7b2e1d3-4e5f-4021-8b6c-33d2e1f6a011",
+    "text": "Applied Scientist, Forecasting - New York, NY",
+    "hostedUrl": "https://jobs.lever.co/scale/c7b2e1d3-4e5f-4021-8b6c-33d2e1f6a011",
+    "applyUrl": "https://jobs.lever.co/scale/c7b2e1d3-4e5f-4021-8b6c-33d2e1f6a011/apply",
+    "createdAt": 1788436800000,
+    "workplaceType": "hybrid",
+    "country": "US",
+    "categories": {
+      "commitment": "Full-time",
+      "department": "Research",
+      "location": "New York, NY",
+      "team": "Forecasting",
+      "allLocations": [
+        "New York, NY"
+      ]
+    },
+    "descriptionBody": "<p>We are hiring an Applied Scientist to work on demand forecasting.</p><ul><li>Build time series forecasting models with Prophet, ARIMA and gradient boosting.</li><li>Python, SQL, Pandas, NumPy, scikit-learn.</li><li>3+ years of experience.</li><li>Hybrid, 3 days per week in our New York office.</li></ul><p>We use Airflow, Snowflake and dbt. You will work on our forecasting codebase and own models on production traffic.</p>",
+    "lists": [],
+    "additional": ""
+  },
+  {
+    "id": "d8c3f2e4-5f60-4132-9c7d-44e3f2a7b122",
+    "text": "Machine Learning Engineer, Search Relevance",
+    "hostedUrl": "https://jobs.lever.co/scale/d8c3f2e4-5f60-4132-9c7d-44e3f2a7b122",
+    "applyUrl": "https://jobs.lever.co/scale/d8c3f2e4-5f60-4132-9c7d-44e3f2a7b122/apply",
+    "createdAt": 1784030400000,
+    "workplaceType": "remote",
+    "country": "US",
+    "categories": {
+      "commitment": "Full-time",
+      "department": "Search",
+      "location": "Remote - US",
+      "allLocations": [
+        "Remote - US"
+      ]
+    },
+    "descriptionBody": "<p>Applied Machine Learning Engineer, Search Relevance.</p>\n<ul><li>Improve ranking and query understanding with Python, PyTorch and embeddings.</li>\n<li>4+ years of experience with information retrieval or search relevance.</li>\n<li>Experience with vector search and semantic search.</li></ul>\n<p>We use Kubernetes, Airflow and Snowflake.</p>",
+    "lists": [],
+    "additional": ""
+  }
+]

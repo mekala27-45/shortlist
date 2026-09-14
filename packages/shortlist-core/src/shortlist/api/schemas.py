@@ -1,0 +1,188 @@
+"""Response models for the API.
+
+Separate from the canonical domain models on purpose. The dashboard should not
+break because a column was renamed, and the domain model should not grow fields
+because a chart wanted them.
+"""
+
+from __future__ import annotations
+
+import uuid
+from datetime import datetime
+from typing import Any
+
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class ScoreComponentOut(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str
+    weight: float
+    raw: float
+    points: float
+    detail: str
+
+
+class SightingOut(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    adapter: str
+    source_tier: str
+    source_confidence: str
+    url: str
+    first_seen_at: datetime
+    last_seen_at: datetime
+    missed_runs: int
+
+
+class JobSummary(BaseModel):
+    """One card on the Today page or one row on the board."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: uuid.UUID
+    company: str
+    company_domain: str | None
+    title: str
+    role: str
+    location: str
+    remote_type: str
+    employment_type: str
+    apply_url: str
+    status: str
+
+    score: float | None
+    band: str | None
+    explanation: str | None
+    strongest_matches: list[str] = Field(default_factory=list)
+    missing_skills: list[str] = Field(default_factory=list)
+
+    salary_min: float | None = None
+    salary_max: float | None = None
+    salary_currency: str | None = None
+    salary_posted: bool = False
+
+    posted_at: datetime | None
+    first_seen_at: datetime
+    last_seen_at: datetime
+    closed_at: datetime | None
+    days_live: int | None
+    age_days_when_seen: int | None
+
+    sources: list[str] = Field(default_factory=list)
+    source_confidence: str
+    is_agency_repost: bool = False
+    flags: list[str] = Field(default_factory=list)
+    extraction_method: str | None = None
+
+
+class RequirementsOut(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+
+class JobDetail(JobSummary):
+    """Everything the detail page shows."""
+
+    description: str
+    description_hash: str
+    requirements: dict[str, Any] | None = None
+    components: list[ScoreComponentOut] = Field(default_factory=list)
+    matched_skills: list[str] = Field(default_factory=list)
+    band_reason: str = ""
+    sightings: list[SightingOut] = Field(default_factory=list)
+    filter_rule: str | None = None
+    filter_reason: str | None = None
+    filter_flags: list[dict[str, Any]] = Field(default_factory=list)
+
+
+class Page(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[JobSummary]
+    total: int
+    limit: int
+    offset: int
+
+
+class TodayBatch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[JobSummary]
+    cap: int
+    prepared_today: int
+    submitted_today: int
+    remaining: int
+    generated_at: datetime
+
+
+class AdapterRunOut(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    adapter: str
+    outcome: str
+    postings_returned: int
+    requests_made: int
+    duration_seconds: float
+    disabled_reason: str | None
+    error_count: int
+    errors: list[dict[str, Any]] = Field(default_factory=list)
+
+
+class RunOut(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: uuid.UUID
+    started_at: datetime
+    finished_at: datetime | None
+    status: str
+    trigger: str
+    raw_postings: int
+    new_postings: int
+    merged_postings: int
+    reposts_detected: int
+    closed_postings: int
+    filtered_postings: int
+    scored_postings: int
+    extractions_performed: int
+    extractions_cached: int
+    notes: dict[str, Any] = Field(default_factory=dict)
+    adapters: list[AdapterRunOut] = Field(default_factory=list)
+
+
+class CompanyOut(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: int
+    company: str
+    company_domain: str | None
+    careers_url: str | None
+    tags: list[str]
+    active: bool
+    ats_vendor: str | None
+    board_url: str | None
+    ats_checked_at: datetime | None
+    open_roles: int
+    matching_roles: int
+
+
+class PipelineCounts(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    status: str
+    count: int
+
+
+class StatsOut(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    open_postings: int
+    closed_postings: int
+    filtered_postings: int
+    agency_reposts: int
+    by_band: dict[str, int]
+    by_status: dict[str, int]
+    by_source: dict[str, int]
+    score_histogram: list[dict[str, Any]]
+    skill_gaps: list[dict[str, Any]]
+    last_run: RunOut | None = None

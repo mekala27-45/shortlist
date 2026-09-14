@@ -1,0 +1,97 @@
+{
+  "jobs": [
+    {
+      "id": 6120441,
+      "internal_job_id": 8801,
+      "title": "Senior MLOps Engineer",
+      "updated_at": "2026-09-08T12:00:00Z",
+      "first_published": "2026-09-06T12:00:00Z",
+      "requisition_id": "JR-8801",
+      "absolute_url": "https://boards.greenhouse.io/databricks/jobs/6120441?utm_source=linkedin&gh_jid=6120441",
+      "location": {
+        "name": "Jersey City, NJ"
+      },
+      "metadata": [
+        {
+          "id": 5,
+          "name": "Workplace Type",
+          "type": "single_select",
+          "value": "Hybrid"
+        },
+        {
+          "id": 6,
+          "name": "Pay Range",
+          "type": "short_text",
+          "value": "$175,000 - $215,000"
+        }
+      ],
+      "offices": [
+        {
+          "id": 9,
+          "name": "Jersey City"
+        }
+      ],
+      "departments": [
+        {
+          "id": 3,
+          "name": "Platform"
+        }
+      ],
+      "content": "<p>MLOps Engineer, Platform. You will own the infrastructure that machine learning\nruns on at our company.</p>\n<ul>\n<li>Terraform everything. Our stack is AWS, Kubernetes, Docker, Airflow and MLflow.</li>\n<li>Build CI/CD for models: automated testing with pytest, staged rollout, model monitoring,\ndrift detection and rollback.</li>\n<li>Own the feature store and the data quality checks that guard it.</li>\n<li>Reduce the time from a data scientist having an idea to that idea running on production\ntraffic.</li>\n</ul>\n<h3>Required</h3>\n<ul><li>4+ years in MLOps, platform engineering or data engineering.</li>\n<li>Python, SQL, Bash, Docker, Kubernetes, Terraform.</li>\n<li>Experience with Databricks or an equivalent lakehouse.</li></ul>\n<h3>Preferred</h3>\n<ul><li>Go, Kafka, dbt, Snowflake.</li></ul>"
+    },
+    {
+      "id": 6120442,
+      "internal_job_id": 8802,
+      "title": "Senior Data Engineer",
+      "updated_at": "2026-09-05T12:00:00Z",
+      "first_published": "2026-09-02T12:00:00Z",
+      "requisition_id": "JR-8802",
+      "absolute_url": "https://boards.greenhouse.io/databricks/jobs/6120442",
+      "location": {
+        "name": "Remote, US"
+      },
+      "metadata": [],
+      "offices": [
+        {
+          "id": 2,
+          "name": "Remote"
+        }
+      ],
+      "departments": [
+        {
+          "id": 4,
+          "name": "Data"
+        }
+      ],
+      "content": "<p>Senior Data Engineer. Build and own the pipelines that move every event we\ngenerate into the warehouse.</p>\n<ul><li>Python, SQL, Spark, Airflow, dbt, Kafka.</li>\n<li>Snowflake and Delta Lake. Data modeling and data quality testing.</li>\n<li>5+ years of data engineering experience.</li></ul>\n<p>We use Terraform and Docker. You will be on call for the pipelines you own.</p>"
+    },
+    {
+      "id": 6120443,
+      "internal_job_id": 8803,
+      "title": "Enterprise Account Executive, AI Platform",
+      "updated_at": "2026-09-11T12:00:00Z",
+      "first_published": "2026-09-11T12:00:00Z",
+      "absolute_url": "https://boards.greenhouse.io/databricks/jobs/6120443",
+      "location": {
+        "name": "New York, NY"
+      },
+      "metadata": [],
+      "offices": [
+        {
+          "id": 3,
+          "name": "New York"
+        }
+      ],
+      "departments": [
+        {
+          "id": 20,
+          "name": "Sales"
+        }
+      ],
+      "content": "<p>Enterprise Account Executive, AI Platform. Own a territory and close six figure\ndeals with data science leaders. 5+ years of quota carrying SaaS sales experience required.</p>"
+    }
+  ],
+  "meta": {
+    "total": 3
+  }
+}

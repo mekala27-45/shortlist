@@ -1,0 +1,68 @@
+# Staffing firms and consultancies whose postings are reposts of someone else's
+# requisition.
+#
+# Being on this list does not delete a posting. It makes the posting eligible
+# for repost detection, which also requires the same title and location as
+# another employer's posting and a description that is near identical. All three
+# conditions are needed; any one alone produces false positives.
+#
+# Agencies also hire for themselves, which is why a match here flags rather than
+# rejects, and why the dashboard hides rather than drops them.
+
+names:
+  - Robert Half
+  - TEKsystems
+  - Insight Global
+  - Randstad
+  - Adecco
+  - Kforce
+  - Motion Recruitment
+  - Jobot
+  - CyberCoders
+  - Aerotek
+  - Apex Systems
+  - Collabera
+  - Judge Group
+  - Mastech Digital
+  - Diverse Lynx
+  - Infojini
+  - Sunrise Systems
+  - eTeam
+  - Artech
+  - US Tech Solutions
+  - Pyramid Consulting
+  - Photon
+  - Compunnel
+  - ASK Consulting
+  - NLB Services
+  - Intelliswift
+  - Russell Tobin
+  - Beacon Hill
+  - Harnham
+  - Averity
+  - Storm4
+  - Burtch Works
+  - Selby Jennings
+  - Phaidon International
+  - Oxford Global Resources
+  - Michael Page
+  - Hays
+  - Robert Walters
+  - Talentify
+  - Dice Staffing
+  - Cybertec
+  - V Group
+  - SPECTRAFORCE
+  - Tential
+  - Get It Recruit
+
+patterns:
+  - "(?i)\\bstaffing\\b"
+  - "(?i)\\btalent (solutions|acquisition|partners|group)\\b"
+  - "(?i)\\brecruit(ing|ment|ers)\\b"
+  - "(?i)\\bconsultancy\\b"
+  - "(?i)\\bmanpower\\b"
+  - "(?i)\\bworkforce solutions\\b"
+  - "(?i)\\bit services (and|&) staffing\\b"
+  - "(?i)^get it\\b"
+  - "(?i)\\bsearch (group|partners|firm)\\b"

@@ -1,0 +1,26 @@
+{
+  "id": 41900001,
+  "title": "Ask HN: Who is hiring? (September 2026)",
+  "author": "whoishiring",
+  "created_at": "2026-09-01T12:00:00Z",
+  "children": [
+    {
+      "id": 41900101,
+      "author": "founder_a",
+      "created_at": "2026-09-02T12:00:00Z",
+      "text": "Tecton | MLOps Engineer | Remote (US) | Full-time | https://tecton.ai/careers<p>We build the feature platform for machine learning. Looking for engineers comfortable with Python, Kubernetes and Terraform. 4+ years. Salary $180,000 - $220,000.</p>"
+    },
+    {
+      "id": 41900102,
+      "author": "cto_b",
+      "created_at": "2026-09-02T12:00:00Z",
+      "text": "Harbor Analytics | Machine Learning Engineer | New York, NY (hybrid) | $175k-$215k | https://harboranalytics.example.com/jobs/mle<p>We do demand forecasting for shipping. Python, PyTorch, Airflow, Snowflake. 3+ years.</p>"
+    },
+    {
+      "id": 41900103,
+      "author": "random_commenter",
+      "created_at": "2026-09-03T12:00:00Z",
+      "text": "<p>Does anyone else find these threads less useful than they used to be? I have been reading them for years and the signal has dropped.</p>"
+    }
+  ]
+}

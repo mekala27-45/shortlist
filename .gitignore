@@ -1,0 +1,42 @@
+# Secrets. Nothing in this group ever belongs in the repo.
+.env
+.env.*
+!.env.example
+*.token.json
+credentials.json
+token.json
+config/eeo_override.yaml
+secrets/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.coverage
+coverage.xml
+htmlcov/
+dist/
+build/
+*.egg-info/
+
+# Local data
+.shortlist_cache/
+var/
+runs/
+screenshots/
+*.sqlite3
+
+# Node
+node_modules/
+.next/
+out/
+.vercel/
+*.tsbuildinfo
+
+# Editors and OS
+.DS_Store
+.idea/
+.vscode/

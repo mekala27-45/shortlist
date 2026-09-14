@@ -1,0 +1,72 @@
+{
+  "0-legal-notice": "Remotive API. Attribution required.",
+  "job-count": 4,
+  "jobs": [
+    {
+      "id": 1900001,
+      "url": "https://remotive.com/remote-jobs/software-dev/machine-learning-platform-engineer-1900001",
+      "title": "Machine Learning Platform Engineer",
+      "company_name": "Anthropic",
+      "category": "Software Development",
+      "tags": [
+        "python",
+        "kubernetes",
+        "mlops"
+      ],
+      "job_type": "full_time",
+      "publication_date": "2026-09-11T12:00:00",
+      "candidate_required_location": "USA",
+      "salary": "$180,000 - $240,000",
+      "description": "<p>We are looking for a Machine Learning Platform Engineer to build the\nsystems our research and production teams run models on.</p>\n<h3>What you will do</h3>\n<ul>\n<li>Own the model training and serving platform end to end, from feature pipelines through the\nmodel registry to production inference.</li>\n<li>Build and operate data pipelines in Python and PySpark over Delta Lake, orchestrated with\nAirflow.</li>\n<li>Run the deployment path: Docker images, Kubernetes, Terraform, CI through GitHub Actions,\nblue-green releases and rollback.</li>\n<li>Instrument model monitoring and drift detection, and carry the on call pager for the\nplatform.</li>\n<li>Write the design docs and postmortems that keep the team honest about latency, throughput\nand p99 on production traffic.</li>\n</ul>\n<h3>What we are looking for</h3>\n<ul>\n<li>4+ years building production machine learning or data platform systems.</li>\n<li>Strong Python and SQL. Experience with PyTorch or TensorFlow.</li>\n<li>MLflow or an equivalent model registry, and real experience with MLOps practice.</li>\n<li>Comfort with AWS or Azure, Kubernetes and Terraform.</li>\n</ul>\n<h3>Nice to have</h3>\n<ul><li>Ray, Kafka, or experience with a feature store.</li>\n<li>Experience with large language model evaluation.</li></ul>\n<p>The base salary range for this role is $180,000 to $240,000.</p>"
+    },
+    {
+      "id": 1900002,
+      "url": "https://remotive.com/remote-jobs/software-dev/senior-mlops-engineer-1900002",
+      "title": "Senior MLOps Engineer",
+      "company_name": "Weights & Biases",
+      "category": "Software Development",
+      "tags": [
+        "mlops",
+        "python",
+        "terraform"
+      ],
+      "job_type": "full_time",
+      "publication_date": "2026-09-06T12:00:00",
+      "candidate_required_location": "USA",
+      "salary": "",
+      "description": "<p>MLOps Engineer, Platform. You will own the infrastructure that machine learning\nruns on at our company.</p>\n<ul>\n<li>Terraform everything. Our stack is AWS, Kubernetes, Docker, Airflow and MLflow.</li>\n<li>Build CI/CD for models: automated testing with pytest, staged rollout, model monitoring,\ndrift detection and rollback.</li>\n<li>Own the feature store and the data quality checks that guard it.</li>\n<li>Reduce the time from a data scientist having an idea to that idea running on production\ntraffic.</li>\n</ul>\n<h3>Required</h3>\n<ul><li>4+ years in MLOps, platform engineering or data engineering.</li>\n<li>Python, SQL, Bash, Docker, Kubernetes, Terraform.</li>\n<li>Experience with Databricks or an equivalent lakehouse.</li></ul>\n<h3>Preferred</h3>\n<ul><li>Go, Kafka, dbt, Snowflake.</li></ul>"
+    },
+    {
+      "id": 1900003,
+      "url": "https://remotive.com/remote-jobs/software-dev/machine-learning-engineer-1900003",
+      "title": "Machine Learning Engineer",
+      "company_name": "Cribl",
+      "category": "Software Development",
+      "tags": [
+        "python",
+        "ml"
+      ],
+      "job_type": "full_time",
+      "publication_date": "2026-09-08T12:00:00",
+      "candidate_required_location": "USA",
+      "salary": "$165,000 - $205,000",
+      "description": "<p>Build the models behind our observability pipeline product.</p><ul><li>Python, Go, Kubernetes and AWS.</li><li>Anomaly detection on telemetry at scale.</li><li>4+ years of machine learning engineering.</li><li>Experience with Kafka and streaming data.</li></ul><p>Our stack is Go and Python. We use Terraform and we run postmortems on every incident. You will care about throughput and p99 latency.</p>"
+    },
+    {
+      "id": 1900004,
+      "url": "https://remotive.com/remote-jobs/software-dev/data-analyst-1900004",
+      "title": "Data Analyst, Marketing",
+      "company_name": "Notion",
+      "category": "Software Development",
+      "tags": [
+        "sql",
+        "analytics"
+      ],
+      "job_type": "full_time",
+      "publication_date": "2026-09-05T12:00:00",
+      "candidate_required_location": "USA",
+      "salary": "",
+      "description": "<p>Data Analyst supporting the marketing organization.</p>\n<ul><li>Build dashboards in Power BI and Tableau.</li>\n<li>Write SQL against our warehouse and answer questions from stakeholders.</li>\n<li>2+ years of analytics experience.</li></ul>"
+    }
+  ]
+}

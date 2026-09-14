@@ -1,0 +1,145 @@
+# Seed list for the ATS resolver and the dashboard watchlist.
+#
+# Run 'shortlist resolve-ats' once to turn these into board tokens in the
+# company_ats table. Companies that resolve are pulled through Tier 1 every
+# run. Companies that do not are pulled through the JSON-LD adapter against
+# careers_url when one is given, and are simply skipped when one is not.
+#
+# Add and remove companies from the dashboard at /companies; this file is the
+# seed, not the live list.
+
+version: 1
+
+companies:
+  - name: Anthropic
+    domain: anthropic.com
+    careers_url: https://www.anthropic.com/careers
+    tags: [ai_lab, llm_eval]
+  - name: OpenAI
+    domain: openai.com
+    careers_url: https://openai.com/careers
+    tags: [ai_lab, llm_eval]
+  - name: Scale AI
+    domain: scale.com
+    careers_url: https://scale.com/careers
+    tags: [ai_data, llm_eval]
+  - name: Databricks
+    domain: databricks.com
+    careers_url: https://www.databricks.com/company/careers
+    tags: [platform, mlops]
+  - name: Snowflake
+    domain: snowflake.com
+    tags: [platform, data]
+  - name: Stripe
+    domain: stripe.com
+    tags: [fintech, platform]
+  - name: Instacart
+    domain: instacart.com
+    tags: [retail, pricing, recsys]
+  - name: DoorDash
+    domain: doordash.com
+    tags: [marketplace, pricing, forecasting]
+  - name: Wayfair
+    domain: wayfair.com
+    tags: [retail, pricing]
+  - name: Chewy
+    domain: chewy.com
+    tags: [retail, recsys]
+  - name: Etsy
+    domain: etsy.com
+    tags: [retail, search, recsys]
+  - name: Peloton
+    domain: onepeloton.com
+    tags: [retail, recsys]
+  - name: Spotify
+    domain: spotify.com
+    tags: [recsys, platform]
+  - name: Datadog
+    domain: datadoghq.com
+    tags: [infra, platform]
+  - name: MongoDB
+    domain: mongodb.com
+    tags: [platform, data]
+  - name: Ramp
+    domain: ramp.com
+    tags: [fintech, platform]
+  - name: Plaid
+    domain: plaid.com
+    tags: [fintech, data]
+  - name: Oscar Health
+    domain: hioscar.com
+    careers_url: https://www.hioscar.com/careers
+    tags: [healthcare, ml]
+  - name: Capital One
+    domain: capitalone.com
+    tags: [fintech, ml]
+  - name: American Express
+    domain: americanexpress.com
+    tags: [fintech, fraud]
+  - name: Bloomberg
+    domain: bloomberg.com
+    tags: [finance, nlp]
+  - name: Two Sigma
+    domain: twosigma.com
+    tags: [finance, ml]
+  - name: Verkada
+    domain: verkada.com
+    tags: [vision, platform]
+  - name: Grammarly
+    domain: grammarly.com
+    tags: [nlp, llm]
+  - name: Asana
+    domain: asana.com
+    tags: [platform]
+  - name: Figma
+    domain: figma.com
+    tags: [platform]
+  - name: Notion
+    domain: notion.so
+    tags: [platform, llm]
+  - name: Vercel
+    domain: vercel.com
+    tags: [infra, platform]
+  - name: Hugging Face
+    domain: huggingface.co
+    tags: [ai_lab, platform]
+  - name: Weights and Biases
+    domain: wandb.ai
+    tags: [mlops, platform]
+  - name: Cohere
+    domain: cohere.com
+    tags: [ai_lab, llm]
+  - name: Sierra
+    domain: sierra.ai
+    tags: [ai_lab, agents]
+  - name: Sigma Computing
+    domain: sigmacomputing.com
+    tags: [analytics, platform]
+  - name: Cribl
+    domain: cribl.io
+    tags: [infra, data]
+  - name: Astronomer
+    domain: astronomer.io
+    tags: [data, platform]
+  - name: dbt Labs
+    domain: getdbt.com
+    tags: [data, platform]
+  - name: Fivetran
+    domain: fivetran.com
+    tags: [data, platform]
+  - name: Monte Carlo
+    domain: montecarlodata.com
+    tags: [data, quality]
+  - name: Tecton
+    domain: tecton.ai
+    tags: [mlops, feature_store]
+  - name: Chalk
+    domain: chalk.ai
+    tags: [mlops, feature_store]
+  - name: Verizon
+    domain: verizon.com
+    careers_url: https://www.verizon.com/about/careers
+    tags: [telecom, ml]
+  - name: Weights & Biases
+    domain: wandb.ai
+    tags: [mlops, platform]

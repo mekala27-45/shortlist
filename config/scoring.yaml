@@ -1,0 +1,135 @@
+# Scoring weights, bands, and the taxonomy the title component compares against.
+#
+# Every number here is meant to be tuned. docs/scoring.md explains what each one
+# does and how to tell whether a change helped. Re-label the golden set after
+# changing anything, because the golden set is the only real check on whether
+# the score tracks your judgement.
+
+version: 1
+scorer_version: "1"
+
+weights:
+  title_match: 25
+  skill_coverage: 30
+  semantic_fit: 20
+  seniority_fit: 10
+  domain_bonus: 10
+  company_signal: 5
+
+bands:
+  tier_a: 80
+  tier_b: 65
+  tier_c: 50
+
+# Canonical role to title score, 0 to 1, multiplied by the title weight.
+title_scores:
+  ml_engineer: 1.0
+  mlops_engineer: 1.0
+  ml_platform_engineer: 1.0
+  applied_ml_engineer: 1.0
+  applied_scientist: 0.7
+  data_scientist: 0.55
+  research_scientist: 0.45
+  data_engineer: 0.5
+  software_engineer: 0.4
+  ai_evaluation: 0.6
+  data_analyst: 0.2
+  other: 0.3
+  non_target: 0.0
+
+# Applied on top of the title score.
+title_penalties:
+  # A research scientist role gated on a doctorate is not a fit and the title
+  # says so before the description does.
+  phd_gated_research: 0.45
+  # Data analyst titles at companies that mean "SQL and dashboards" by it.
+  pure_analyst: 0.5
+
+seniority_fit:
+  # Years of experience the candidate brings. The component is a soft curve
+  # around this, not a cliff, because a posting asking for six is worth seeing.
+  candidate_years: 4
+  # Points lost per year of gap, as a fraction of the component.
+  penalty_per_year_over: 0.18
+  penalty_per_year_under: 0.10
+  # Seniority words in the title, scored directly when years are not stated.
+  seniority_scores:
+    junior: 0.75
+    mid: 1.0
+    senior: 0.9
+    staff: 0.55
+    principal: 0.2
+    intern: 0.0
+    manager: 0.1
+    director: 0.0
+    vp: 0.0
+    unspecified: 0.85
+
+# Domain tags worth a bonus, and how much of the component each is worth.
+domain_bonus:
+  pricing: 1.0
+  forecasting: 0.9
+  recsys: 0.9
+  retail: 0.85
+  llm_eval: 1.0
+  agent_eval: 1.0
+  platform: 0.95
+  mlops: 0.95
+  infra: 0.7
+  nlp: 0.7
+  search: 0.6
+  supply_chain: 0.6
+  finance: 0.45
+  ads: 0.4
+  fraud: 0.4
+  healthcare: 0.3
+  vision: 0.25
+  robotics: 0.1
+  speech: 0.2
+  security: 0.2
+
+company_signal:
+  # Each contributes its share of the component, capped at 1.0 in total.
+  salary_posted: 0.35
+  description_reads_engineered: 0.3
+  known_target_company: 0.2
+  size_in_band: 0.15
+  # A description written by an engineer names its stack and its problems.
+  # These are counted, not matched one by one, so a description that lists four
+  # of them reads as written by someone who does the work.
+  engineered_signals:
+    - our stack
+    - you will work on
+    - we use
+    - codebase
+    - on call
+    - postmortem
+    - design doc
+    - latency
+    - throughput
+    - p99
+    - production traffic
+    - experiment
+    - model registry
+    - feature store
+    - data pipeline
+
+semantic_fit:
+  # Raw cosine against a resume sits in a narrow band, so the component is the
+  # percentile of this posting's similarity within the observed distribution.
+  # Below this many observations the calibration is not trusted and the raw
+  # value is linearly rescaled between the floor and the ceiling instead.
+  min_samples_for_percentile: 60
+  cold_start_floor: 0.05
+  cold_start_ceiling: 0.55
+
+skill_coverage:
+  # Preferred skills count for less than required ones but are not free.
+  preferred_weight: 0.35
+  # A posting listing thirty required skills is not asking for thirty; it is a
+  # wish list. Coverage is computed over the first N by order of appearance.
+  max_required_considered: 15
+  # Below this many extracted required skills the component is unreliable, so
+  # it falls back to the neutral value rather than reporting 0 or 100.
+  min_required_for_signal: 3
+  neutral_value: 0.55

@@ -1,0 +1,354 @@
+# Controlled skill vocabulary.
+#
+# Maintained as a file, never as model output. Extraction may name a skill any
+# way a job description does; normalization folds it onto a canonical id here so
+# that scoring compares like with like. A skill the extractor names that is not
+# in this file is kept on the posting row as an unmatched requirement and shows
+# up in the skill gap analytics, which is how this file grows.
+#
+# Format:
+#   canonical_id:
+#     label:    what the dashboard shows
+#     group:    for the resume skills section and for gap grouping
+#     aliases:  every spelling seen in the wild, matched case insensitively
+
+version: 3
+
+skills:
+  python:
+    label: Python
+    group: languages
+    aliases: [python3, "python 3", py, cpython]
+  sql:
+    label: SQL
+    group: languages
+    aliases: [ansi sql, t-sql, tsql, pl/sql, plsql, "advanced sql"]
+  typescript:
+    label: TypeScript
+    group: languages
+    aliases: [ts, "typescript/javascript"]
+  javascript:
+    label: JavaScript
+    group: languages
+    aliases: [js, es6, ecmascript, node, nodejs, "node.js"]
+  go:
+    label: Go
+    group: languages
+    aliases: [golang]
+  java:
+    label: Java
+    group: languages
+    aliases: [jvm, java 17, java8]
+  scala:
+    label: Scala
+    group: languages
+    aliases: []
+  rust:
+    label: Rust
+    group: languages
+    aliases: []
+  cpp:
+    label: C++
+    group: languages
+    aliases: [c/c++, cplusplus, "c plus plus"]
+  r_lang:
+    label: R
+    group: languages
+    aliases: ["r language", rstats]
+  bash:
+    label: Bash
+    group: languages
+    aliases: [shell, shell scripting, zsh, unix shell]
+
+  pytorch:
+    label: PyTorch
+    group: ml
+    aliases: [torch, pytorch lightning, "py torch"]
+  tensorflow:
+    label: TensorFlow
+    group: ml
+    aliases: [tf, tf2, keras, "tensor flow"]
+  scikit_learn:
+    label: scikit-learn
+    group: ml
+    aliases: [sklearn, "sci-kit learn", "scikit learn"]
+  xgboost:
+    label: XGBoost
+    group: ml
+    aliases: [gradient boosting, gbm, boosted trees]
+  lightgbm:
+    label: LightGBM
+    group: ml
+    aliases: [lgbm, light gbm]
+  huggingface:
+    label: Hugging Face Transformers
+    group: ml
+    aliases: [transformers, hf, huggingface transformers, "hugging face"]
+  pandas:
+    label: Pandas
+    group: ml
+    aliases: [pandas dataframe]
+  numpy:
+    label: NumPy
+    group: ml
+    aliases: [numerical python]
+  scipy:
+    label: SciPy
+    group: ml
+    aliases: []
+  statsmodels:
+    label: statsmodels
+    group: ml
+    aliases: []
+  deep_learning:
+    label: Deep Learning
+    group: ml
+    aliases: [neural networks, dnn, cnn, rnn, transformer models, "deep neural networks"]
+  nlp:
+    label: NLP
+    group: ml
+    aliases: [natural language processing, text mining, language models]
+  llm:
+    label: LLMs
+    group: ml
+    aliases: [large language models, foundation models, gpt, genai, generative ai, llms]
+  rag:
+    label: RAG
+    group: ml
+    aliases: [retrieval augmented generation, "retrieval-augmented generation"]
+  embeddings:
+    label: Embeddings and vector search
+    group: ml
+    aliases: [vector search, semantic search, vector database, ann search, faiss, pgvector, pinecone, weaviate]
+  recsys:
+    label: Recommendation systems
+    group: ml
+    aliases: [recommender systems, recommendation engine, ranking models, learning to rank]
+  forecasting:
+    label: Time series forecasting
+    group: ml
+    aliases: [time series, arima, prophet, demand forecasting, demand planning]
+  computer_vision:
+    label: Computer Vision
+    group: ml
+    aliases: [cv, opencv, image classification, object detection]
+  feature_engineering:
+    label: Feature engineering
+    group: ml
+    aliases: [feature extraction, feature selection, feature store]
+  experimentation:
+    label: A/B testing and experimentation
+    group: ml
+    aliases: [ab testing, "a/b testing", experimentation platform, hypothesis testing, causal inference]
+
+  mlflow:
+    label: MLflow
+    group: mlops
+    aliases: [ml flow, model registry]
+  weights_and_biases:
+    label: Weights and Biases
+    group: mlops
+    aliases: [wandb, "w&b"]
+  databricks:
+    label: Databricks
+    group: mlops
+    aliases: [azure databricks, databricks workflows, unity catalog]
+  docker:
+    label: Docker
+    group: mlops
+    aliases: [containers, containerization, podman, oci images]
+  kubernetes:
+    label: Kubernetes
+    group: mlops
+    aliases: [k8s, eks, aks, gke, helm]
+  terraform:
+    label: Terraform
+    group: mlops
+    aliases: [infrastructure as code, iac, opentofu, terraform cloud]
+  model_serving:
+    label: Model serving
+    group: mlops
+    aliases: [inference service, model deployment, triton, torchserve, bentoml, seldon, kserve, vllm]
+  model_monitoring:
+    label: Model monitoring and drift detection
+    group: mlops
+    aliases: [drift detection, model observability, data drift, performance monitoring]
+  mlops:
+    label: MLOps
+    group: mlops
+    aliases: [ml ops, ml engineering practice, ml lifecycle, model ops, modelops]
+  ci_cd:
+    label: CI/CD
+    group: mlops
+    aliases: [continuous integration, continuous delivery, github actions, azure pipelines, gitlab ci, jenkins, circleci]
+  fastapi:
+    label: FastAPI
+    group: mlops
+    aliases: [fast api, starlette]
+  flask:
+    label: Flask
+    group: mlops
+    aliases: []
+  ray:
+    label: Ray
+    group: mlops
+    aliases: [ray serve, ray tune, anyscale]
+
+  spark:
+    label: Apache Spark
+    group: data
+    aliases: [pyspark, spark sql, spark streaming, apache spark]
+  airflow:
+    label: Apache Airflow
+    group: data
+    aliases: [airflow, dag orchestration, mwaa, cloud composer]
+  dbt:
+    label: dbt
+    group: data
+    aliases: [data build tool, "dbt core", "dbt cloud"]
+  kafka:
+    label: Kafka
+    group: data
+    aliases: [apache kafka, event streaming, kinesis, event hubs, pubsub, "pub/sub"]
+  delta_lake:
+    label: Delta Lake
+    group: data
+    aliases: [deltalake, lakehouse, iceberg, apache iceberg, hudi]
+  etl:
+    label: ETL and ELT
+    group: data
+    aliases: [etl, elt, data pipelines, ingestion pipelines, data integration]
+  data_modeling:
+    label: Data modeling
+    group: data
+    aliases: [dimensional modeling, star schema, data warehouse design, normalization]
+  data_quality:
+    label: Data quality and validation
+    group: data
+    aliases: [data validation, great expectations, data contracts, data testing]
+  dagster:
+    label: Dagster
+    group: data
+    aliases: [prefect, luigi, flyte]
+
+  aws:
+    label: AWS
+    group: cloud
+    aliases: [amazon web services, s3, ec2, lambda, sagemaker, redshift, emr, glue]
+  azure:
+    label: Azure
+    group: cloud
+    aliases: [microsoft azure, azure ml, adls, azure data lake, synapse, azure functions]
+  gcp:
+    label: GCP
+    group: cloud
+    aliases: [google cloud, google cloud platform, bigquery, dataflow, vertex ai, dataproc]
+  postgres:
+    label: PostgreSQL
+    group: cloud
+    aliases: [postgresql, pg, aurora postgres, rds]
+  snowflake:
+    label: Snowflake
+    group: cloud
+    aliases: []
+  mongodb:
+    label: MongoDB
+    group: cloud
+    aliases: [mongo, documentdb]
+  redis:
+    label: Redis
+    group: cloud
+    aliases: [elasticache, valkey]
+  mysql:
+    label: MySQL
+    group: cloud
+    aliases: [mariadb]
+
+  rlhf:
+    label: RLHF
+    group: evaluation
+    aliases: [reinforcement learning from human feedback, preference tuning, dpo, "direct preference optimization"]
+  model_evaluation:
+    label: Model evaluation
+    group: evaluation
+    aliases: [llm evaluation, benchmarking, eval harness, llm-as-a-judge, evals, model benchmarking]
+  agent_evaluation:
+    label: Agent evaluation
+    group: evaluation
+    aliases: [agentic evaluation, trajectory evaluation, tool use evaluation, agent benchmarks]
+  prompt_engineering:
+    label: Prompt engineering
+    group: evaluation
+    aliases: [prompting, prompt design, few-shot prompting]
+  red_teaming:
+    label: Red teaming and safety review
+    group: evaluation
+    aliases: [adversarial testing, jailbreak testing, safety evaluation, alignment review]
+  fine_tuning:
+    label: Fine tuning
+    group: evaluation
+    aliases: [sft, supervised fine tuning, lora, peft, instruction tuning]
+
+  power_bi:
+    label: Power BI
+    group: analytics
+    aliases: [powerbi, "power-bi", dax]
+  tableau:
+    label: Tableau
+    group: analytics
+    aliases: []
+  looker:
+    label: Looker
+    group: analytics
+    aliases: [looker studio, lookml]
+  visualization:
+    label: Data visualization
+    group: analytics
+    aliases: [matplotlib, seaborn, plotly, dashboards, d3]
+
+  git:
+    label: Git
+    group: practice
+    aliases: [github, gitlab, version control, bitbucket]
+  testing:
+    label: Automated testing
+    group: practice
+    aliases: [pytest, unit testing, integration testing, test automation, tdd]
+  agile:
+    label: Agile delivery
+    group: practice
+    aliases: [scrum, kanban, sprint planning]
+  system_design:
+    label: Distributed systems and system design
+    group: practice
+    aliases: [distributed systems, microservices, system architecture, scalability, high availability]
+  security:
+    label: Security practice
+    group: practice
+    aliases: [appsec, iam, least privilege, secrets management]
+
+# Skills that appear constantly in descriptions, carry no signal, and would
+# inflate the coverage denominator toward meaninglessness if counted.
+ignore:
+  - communication
+  - communication skills
+  - teamwork
+  - team player
+  - problem solving
+  - problem-solving
+  - attention to detail
+  - self starter
+  - self-starter
+  - fast paced
+  - fast-paced environment
+  - collaboration
+  - leadership
+  - time management
+  - written and verbal communication
+  - bachelor's degree
+  - bachelors degree
+  - computer science
+  - passion
+  - work ethic
+  - critical thinking
+  - stakeholder management

@@ -1,0 +1,46 @@
+{
+  "jobs": [
+    {
+      "guid": "https://himalayas.app/jobs/monte-carlo-machine-learning-engineer",
+      "title": "Machine Learning Engineer, Data Quality",
+      "companyName": "Monte Carlo",
+      "excerpt": "Build anomaly detection for data observability.",
+      "description": "<p>Build the anomaly detection models behind our data observability platform.</p><ul><li>Python, SQL, Snowflake, dbt.</li><li>Time series anomaly detection and forecasting.</li><li>3+ years of machine learning engineering experience.</li><li>Experience with Airflow and data quality testing.</li></ul><p>We use Docker, Kubernetes and Terraform. You will own models on production traffic and write the design docs for them.</p>",
+      "pubDate": 1788609600,
+      "applicationLink": "https://boards.greenhouse.io/montecarlodata/jobs/4998812",
+      "locationRestrictions": [
+        "United States"
+      ],
+      "seniority": [
+        "Mid-level",
+        "Senior"
+      ],
+      "categories": [
+        "Machine Learning"
+      ],
+      "minSalary": 170000,
+      "maxSalary": 210000
+    },
+    {
+      "guid": "https://himalayas.app/jobs/fivetran-senior-ml-engineer",
+      "title": "Senior Machine Learning Engineer",
+      "companyName": "Fivetran",
+      "excerpt": "Own models in the connector platform.",
+      "description": "<p>Own machine learning in our connector platform.</p><ul><li>Python, Java, SQL.</li><li>5+ years of experience.</li><li>Experience with Kafka, Spark and Snowflake.</li></ul>",
+      "pubDate": 1787659200,
+      "applicationLink": "https://www.fivetran.com/careers/job/senior-ml-engineer",
+      "locationRestrictions": [
+        "United States",
+        "Canada"
+      ],
+      "seniority": [
+        "Senior"
+      ],
+      "categories": [
+        "Machine Learning"
+      ],
+      "minSalary": 180000,
+      "maxSalary": 230000
+    }
+  ]
+}

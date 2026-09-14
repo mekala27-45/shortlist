@@ -1,0 +1,33 @@
+{
+  "name": "Tecton",
+  "description": "The feature platform for machine learning.",
+  "socials": [],
+  "jobs": [
+    {
+      "id": 771201,
+      "title": "MLOps Engineer, Feature Platform",
+      "shortcode": "A1B2C3D4E5",
+      "code": "",
+      "employment_type": "Full-time",
+      "telecommuting": true,
+      "department": [
+        "Engineering"
+      ],
+      "url": "https://apply.workable.com/tecton/j/A1B2C3D4E5/",
+      "shortlink": "https://apply.workable.com/j/A1B2C3D4E5",
+      "application_url": "https://apply.workable.com/tecton/j/A1B2C3D4E5/apply/",
+      "published_on": "2026-09-09",
+      "created_at": "2026-09-08",
+      "country": "United States",
+      "city": "Remote",
+      "state": "",
+      "education": "",
+      "experience": "Mid-Senior level",
+      "function": "Engineering",
+      "industry": "Computer Software",
+      "description": "<p>Own the platform that serves features to models in production.</p><ul><li>Python, Go, Kubernetes, Terraform, AWS.</li><li>Build and operate low latency feature serving.</li></ul>",
+      "requirements": "<ul><li>4+ years of platform, MLOps or backend engineering.</li><li>Strong Python. Experience with Spark and Airflow.</li><li>Docker, Kubernetes, Terraform and CI/CD.</li><li>Experience with a lakehouse such as Delta Lake or Iceberg.</li></ul>",
+      "benefits": "<p>Health, dental, 401k. Fully remote within the US.</p>"
+    }
+  ]
+}

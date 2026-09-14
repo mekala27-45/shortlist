@@ -1,0 +1,9 @@
+shortlist
+Copyright 2026 Ajay Mekala
+
+Licensed under the Apache License, Version 2.0. See LICENSE.
+
+This product identifies itself on every outbound HTTP request with a
+descriptive user agent carrying a contact email address, respects
+robots.txt and crawl-delay on the generic career page adapter, and does
+not attempt to evade bot detection of any kind.

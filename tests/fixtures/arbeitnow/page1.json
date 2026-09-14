@@ -1,0 +1,46 @@
+{
+  "data": [
+    {
+      "slug": "machine-learning-engineer-berlin-113344",
+      "company_name": "Zalando",
+      "title": "Machine Learning Engineer, Recommendations",
+      "description": "<p>Build the recommendation models behind our fashion catalog.</p><ul><li>Python, PyTorch, Spark.</li><li>4+ years of experience.</li></ul>",
+      "remote": false,
+      "url": "https://arbeitnow.com/view/machine-learning-engineer-berlin-113344",
+      "tags": [
+        "machine-learning"
+      ],
+      "job_types": [
+        "full_time"
+      ],
+      "location": "Berlin, Germany",
+      "created_at": 1789041600
+    },
+    {
+      "slug": "ml-platform-engineer-remote-us-113345",
+      "company_name": "Astronomer",
+      "title": "ML Platform Engineer",
+      "description": "<p>Own the platform Airflow users run machine learning on.</p><ul><li>Python, Kubernetes, Terraform, Airflow.</li><li>Docker and CI/CD. 4+ years of platform experience.</li><li>Experience with MLflow or a model registry.</li></ul><p>We are remote first in the US. Our stack is Python and Go, we run postmortems and we watch p99 latency on production traffic.</p>",
+      "remote": true,
+      "url": "https://arbeitnow.com/view/ml-platform-engineer-remote-us-113345",
+      "tags": [
+        "mlops",
+        "platform"
+      ],
+      "job_types": [
+        "full_time"
+      ],
+      "location": "Remote, United States",
+      "created_at": 1788782400
+    }
+  ],
+  "links": {
+    "first": "https://arbeitnow.com/api/job-board-api?page=1",
+    "next": null
+  },
+  "meta": {
+    "current_page": 1,
+    "last_page": 1,
+    "total": 2
+  }
+}

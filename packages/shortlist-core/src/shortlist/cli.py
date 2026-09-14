@@ -1,0 +1,434 @@
+"""Command line entry points.
+
+shortlist seed            load config/companies.yaml into the watchlist
+shortlist resolve-ats     probe ATS endpoints for every watchlist company
+shortlist ingest          one ingestion run
+shortlist report          print the last run
+shortlist gmail-auth      the one time Gmail consent flow, read-only scope
+shortlist record-fixtures capture live responses over the synthesized ones
+shortlist serve           the API, for local development
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+from pathlib import Path
+from typing import Annotated, Any
+
+import typer
+
+from shortlist.logging_setup import configure_logging
+from shortlist.settings import get_settings
+
+app = typer.Typer(
+    add_completion=False,
+    no_args_is_help=True,
+    help="A personal job pipeline. Never submits an application.",
+)
+
+
+def _boot() -> Any:
+    settings = get_settings()
+    configure_logging(level=settings.log_level, json_output=settings.log_json)
+    return settings
+
+
+@app.command()
+def seed() -> None:
+    """Load config/companies.yaml into the watchlist table."""
+    settings = _boot()
+
+    async def run() -> None:
+        from shortlist.db.session import dispose_engine, session_scope
+        from shortlist.pipeline.targets import load_seed_companies, seed_watchlist
+
+        companies = load_seed_companies(Path(settings.config_dir) / "companies.yaml")
+        async with session_scope(settings) as session:
+            written = await seed_watchlist(session, companies)
+        typer.echo(f"{len(companies)} companies in the seed file, {written} added to the watchlist")
+        await dispose_engine(settings)
+
+    asyncio.run(run())
+
+
+@app.command(name="resolve-ats")
+def resolve_ats(
+    replay: Annotated[
+        Path | None,
+        typer.Option(help="Serve recorded fixtures from this directory instead of the network"),
+    ] = None,
+    include_yc: Annotated[
+        bool, typer.Option(help="Also resolve the Y Combinator company list")
+    ] = False,
+    force: Annotated[
+        bool, typer.Option(help="Ignore the cache and re-probe every company")
+    ] = False,
+) -> None:
+    """Probe ATS endpoints for every watchlist company and cache the result."""
+    settings = _boot()
+
+    async def run() -> None:
+        from sqlalchemy import select
+
+        from shortlist.adapters.startup import (
+            YCombinatorCompanyAdapter,
+            companies_to_resolver_input,
+        )
+        from shortlist.db.models import TargetCompanyRow
+        from shortlist.db.session import dispose_engine, session_scope
+        from shortlist.resolver import AtsResolver
+        from shortlist.testing import ReplayTransport, load_routes
+
+        transport = ReplayTransport(load_routes(replay), strict=False) if replay else None
+
+        async with session_scope(settings) as session:
+            rows = (
+                (
+                    await session.execute(
+                        select(TargetCompanyRow).where(TargetCompanyRow.active.is_(True))
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            batch: list[tuple[str, str | None, str | None]] = [
+                (row.company_raw, row.company_domain, row.careers_url) for row in rows
+            ]
+
+            if include_yc:
+                yc = YCombinatorCompanyAdapter(settings=settings, transport=transport)
+                companies = await yc.companies()
+                typer.echo(f"Y Combinator: {len(companies)} matching companies")
+                batch.extend(companies_to_resolver_input(companies))
+
+            resolver = AtsResolver(session, settings=settings, transport=transport)
+            try:
+                results = [
+                    await resolver.resolve(name, domain=domain, careers_url=careers, force=force)
+                    for name, domain, careers in batch
+                ]
+            finally:
+                await resolver.aclose()
+
+        resolved = [r for r in results if r.resolved]
+        inconclusive = [r for r in results if r.inconclusive and not r.resolved]
+        by_vendor: dict[str, int] = {}
+        for item in resolved:
+            key = item.vendor.value if item.vendor else "unknown"
+            by_vendor[key] = by_vendor.get(key, 0) + 1
+
+        typer.echo(
+            f"{len(resolved)} of {len(results)} resolved, "
+            f"{len(inconclusive)} inconclusive and not cached"
+        )
+        for vendor, count in sorted(by_vendor.items(), key=lambda kv: -kv[1]):
+            typer.echo(f"  {vendor:<18} {count}")
+        for item in inconclusive:
+            typer.echo(f"  inconclusive: {item.company_raw}")
+        await dispose_engine(settings)
+
+    asyncio.run(run())
+
+
+@app.command()
+def ingest(
+    replay: Annotated[
+        Path | None,
+        typer.Option(help="Serve recorded fixtures from this directory instead of the network"),
+    ] = None,
+    trigger: Annotated[str, typer.Option(help="What started this run")] = "manual",
+    json_report: Annotated[Path | None, typer.Option(help="Write the run report here")] = None,
+) -> None:
+    """Run the pipeline once: fetch, normalize, dedupe, extract, filter, score."""
+    settings = _boot()
+
+    async def run() -> None:
+        from shortlist.db.session import dispose_engine, session_scope
+        from shortlist.pipeline.ingest import IngestionPipeline
+        from shortlist.testing import ReplayTransport, load_messages, load_routes
+
+        transport = None
+        gmail_messages = None
+        if replay:
+            transport = ReplayTransport(load_routes(replay), strict=False)
+            gmail_messages = load_messages(replay / "gmail")
+
+        async with session_scope(settings) as session:
+            pipeline = IngestionPipeline(session, settings=settings, transport=transport)
+            if gmail_messages is not None:
+                from shortlist.adapters.email import GmailAlertAdapter
+
+                adapters = await pipeline.build_adapters()
+                adapters = [a for a in adapters if a.name != "email_alerts"]
+                adapters.append(
+                    GmailAlertAdapter(session, settings=settings, messages=gmail_messages)
+                )
+                pipeline._adapters = adapters  # noqa: SLF001
+            report = await pipeline.run(trigger=trigger)
+
+        _print_report(report)
+        if json_report:
+            json_report.parent.mkdir(parents=True, exist_ok=True)
+            json_report.write_text(_report_json(report), encoding="utf-8")
+            typer.echo(f"\nwrote {json_report}")
+        await dispose_engine(settings)
+
+    asyncio.run(run())
+
+
+@app.command()
+def report(limit: Annotated[int, typer.Option(help="How many runs to show")] = 5) -> None:
+    """Print recent ingestion runs."""
+    settings = _boot()
+
+    async def run() -> None:
+        from sqlalchemy import desc, select
+
+        from shortlist.db.models import AdapterRunRow, IngestionRunRow
+        from shortlist.db.session import dispose_engine, session_scope
+
+        async with session_scope(settings) as session:
+            runs = (
+                (
+                    await session.execute(
+                        select(IngestionRunRow)
+                        .order_by(desc(IngestionRunRow.started_at))
+                        .limit(limit)
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            for run_row in runs:
+                typer.echo(
+                    f"\n{run_row.started_at:%Y-%m-%d %H:%M} {run_row.status:<10} "
+                    f"trigger={run_row.trigger}"
+                )
+                typer.echo(
+                    f"  raw {run_row.raw_postings}, new {run_row.new_postings}, "
+                    f"merged {run_row.merged_postings}, filtered {run_row.filtered_postings}, "
+                    f"scored {run_row.scored_postings}, closed {run_row.closed_postings}"
+                )
+                adapters = (
+                    (
+                        await session.execute(
+                            select(AdapterRunRow).where(AdapterRunRow.run_id == run_row.id)
+                        )
+                    )
+                    .scalars()
+                    .all()
+                )
+                for adapter in sorted(adapters, key=lambda a: -a.postings_returned):
+                    note = f" ({adapter.disabled_reason})" if adapter.disabled_reason else ""
+                    typer.echo(
+                        f"    {adapter.adapter:<18} {adapter.outcome:<10} "
+                        f"{adapter.postings_returned:>4} postings  "
+                        f"{len(adapter.errors)} errors{note}"
+                    )
+        await dispose_engine(settings)
+
+    asyncio.run(run())
+
+
+@app.command(name="gmail-auth")
+def gmail_auth() -> None:
+    """Run the one time Gmail consent flow. Read-only scope, permanently."""
+    settings = _boot()
+    from shortlist.adapters.email import GMAIL_SCOPES, GmailClient
+
+    typer.echo(f"Requesting scopes: {', '.join(GMAIL_SCOPES)}")
+    typer.echo("This system has no send scope and cannot mail anything.")
+    path = GmailClient(settings).authorize_interactive()
+    typer.echo(f"Token written to {path}. It is gitignored; keep it that way.")
+
+
+@app.command(name="record-fixtures")
+def record_fixtures(
+    adapter: Annotated[str, typer.Option(help="Adapter name, for example greenhouse")],
+    target: Annotated[str, typer.Option(help="Board token, company or query")],
+    out: Annotated[Path, typer.Option(help="Fixture directory")] = Path("tests/fixtures"),
+) -> None:
+    """Capture a live response over the synthesized fixture.
+
+    Run this the first time the system has network access. Once every fixture
+    has been re-recorded the adapter tests become a real shape check.
+    """
+    settings = _boot()
+
+    async def run() -> None:
+        import httpx
+
+        from shortlist.adapters.http import HttpClient
+        from shortlist.adapters.ratelimit import RateLimitPolicy
+
+        urls = {
+            "greenhouse": f"https://boards-api.greenhouse.io/v1/boards/{target}/jobs?content=true",
+            "lever": f"https://api.lever.co/v0/postings/{target}?mode=json",
+            "ashby": f"https://api.ashbyhq.com/posting-api/job-board/{target}?includeCompensation=true",
+            "workable": f"https://apply.workable.com/api/v1/widget/accounts/{target}?details=true",
+            "smartrecruiters": f"https://api.smartrecruiters.com/v1/companies/{target}/postings",
+            "recruitee": f"https://{target}.recruitee.com/api/offers/",
+            "remotive": f"https://remotive.com/api/remote-jobs?category={target}",
+            "remoteok": "https://remoteok.com/api",
+            "arbeitnow": "https://arbeitnow.com/api/job-board-api",
+            "himalayas": "https://himalayas.app/jobs/api?limit=100&offset=0",
+            "ycombinator": "https://api.ycombinator.com/v0.1/companies?page=1",
+        }
+        url = urls.get(adapter)
+        if url is None:
+            typer.echo(f"no recording URL for adapter {adapter!r}. Known: {sorted(urls)}")
+            raise typer.Exit(code=2)
+
+        client = HttpClient(
+            source_name=f"record:{adapter}",
+            policy=RateLimitPolicy(min_interval_seconds=2.0, max_concurrency=1),
+            settings=settings,
+        )
+        try:
+            response: httpx.Response = await client.request("GET", url, expect_json=False)
+        finally:
+            await client.aclose()
+
+        destination = out / adapter / f"{target or 'index'}.json"
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_text(response.text, encoding="utf-8")
+        typer.echo(f"recorded {len(response.text)} bytes from {url}")
+        typer.echo(f"wrote {destination}")
+
+    asyncio.run(run())
+
+
+@app.command()
+def serve(
+    host: str = "127.0.0.1",
+    port: int = 8000,
+    reload: bool = False,
+) -> None:
+    """Run the API locally."""
+    _boot()
+    import uvicorn
+
+    uvicorn.run("shortlist.api.main:app", host=host, port=port, reload=reload)
+
+
+def _print_report(report: Any) -> None:
+    from shortlist.pipeline.ingest import RunReport
+
+    assert isinstance(report, RunReport)
+    line = "=" * 74
+    typer.echo(
+        f"\n{line}\nRUN {report.run_id}  {report.status.value}  "
+        f"{report.duration_seconds:.1f}s\n{line}"
+    )
+
+    typer.echo("\nADAPTERS")
+    for entry in sorted(report.adapters, key=lambda a: (-a["postings"], a["adapter"])):
+        note = f"  {entry['disabled_reason']}" if entry["disabled_reason"] else ""
+        typer.echo(
+            f"  {entry['adapter']:<16} {entry['outcome']:<10} "
+            f"{entry['postings']:>4} postings  {entry['requests']:>3} req  "
+            f"{entry['seconds']:>5.1f}s  {entry['error_count']} err{note}"
+        )
+
+    typer.echo(
+        "\nPOSTINGS"
+        f"\n  raw returned          {report.raw_postings}"
+        f"\n  collapsed in batch    {report.collapsed_in_batch}   (same req from two sources this run)"
+        f"\n  unique after dedupe   {report.unique_postings}"
+        f"\n  new to the database   {report.new_postings}"
+        f"\n  merged into existing  {report.merged_postings}   (seen in an earlier run)"
+        f"\n  reposts               {report.reposts_detected}"
+        f"\n  agency flagged        {report.agency_flagged}"
+        f"\n  closed                {report.closed_postings}"
+    )
+
+    typer.echo(f"\nHARD FILTERS  {report.filtered} rejected, {report.scored} survived to scoring")
+    for rule, count in sorted(report.rejections_by_rule.items(), key=lambda kv: -kv[1]):
+        typer.echo(f"  reject  {rule:<26} {count}")
+    for rule, count in sorted(report.flags_by_rule.items(), key=lambda kv: -kv[1]):
+        typer.echo(f"  flag    {rule:<26} {count}")
+
+    if report.score_values:
+        values = sorted(report.score_values)
+        typer.echo(
+            f"\nSCORE DISTRIBUTION  n={len(values)}  "
+            f"min {values[0]:.0f}  p25 {_q(values, 0.25):.0f}  median {_q(values, 0.5):.0f}  "
+            f"p75 {_q(values, 0.75):.0f}  max {values[-1]:.0f}"
+        )
+        for band in ("tier_a", "tier_b", "tier_c", "archive"):
+            count = report.band_counts.get(band, 0)
+            bar = "#" * min(50, count)
+            typer.echo(f"  {band:<9} {count:>4}  {bar}")
+
+    typer.echo(
+        f"\nEXTRACTION  {report.extraction.get('provider')}  "
+        f"performed {report.extraction.get('performed')}  "
+        f"cached {report.extraction.get('cached')}  "
+        f"skipped short {report.extraction.get('skipped_short')}  "
+        f"failed {report.extraction.get('failed')}"
+    )
+    typer.echo(f"EMBEDDINGS  {report.embedding_model}")
+    if report.enrichment:
+        e = report.enrichment
+        typer.echo(
+            f"ENRICHMENT  partial postings considered {e.get('considered', 0)}  "
+            f"filled from an ATS board {e.get('via_ats', 0)}  "
+            f"from a careers page {e.get('via_careers', 0)}  "
+            f"no source found {e.get('unresolvable', 0)}"
+        )
+
+    if report.source_refusals:
+        typer.echo(f"\nWHAT SOURCES REFUSED  ({len(report.source_refusals)})")
+        grouped: dict[tuple[str, str], int] = {}
+        for refusal in report.source_refusals:
+            key = (refusal["adapter"], refusal["kind"])
+            grouped[key] = grouped.get(key, 0) + 1
+        for (adapter_name, kind), count in sorted(grouped.items(), key=lambda kv: -kv[1]):
+            typer.echo(f"  {adapter_name:<16} {kind:<26} {count}")
+        for refusal in report.source_refusals[:10]:
+            typer.echo(
+                f"    {refusal['adapter']}: {refusal['kind']} "
+                f"{refusal.get('target') or ''} {refusal['message'][:110]}"
+            )
+
+
+def _q(values: list[float], fraction: float) -> float:
+    if not values:
+        return 0.0
+    index = min(len(values) - 1, max(0, round(fraction * (len(values) - 1))))
+    return values[index]
+
+
+def _report_json(report: Any) -> str:
+    payload = {
+        "run_id": report.run_id,
+        "status": report.status.value,
+        "started_at": report.started_at.isoformat(),
+        "finished_at": report.finished_at.isoformat() if report.finished_at else None,
+        "duration_seconds": round(report.duration_seconds, 2),
+        "raw_postings": report.raw_postings,
+        "collapsed_in_batch": report.collapsed_in_batch,
+        "unique_postings": report.unique_postings,
+        "new_postings": report.new_postings,
+        "merged_postings": report.merged_postings,
+        "reposts_detected": report.reposts_detected,
+        "agency_flagged": report.agency_flagged,
+        "closed_postings": report.closed_postings,
+        "filtered": report.filtered,
+        "scored": report.scored,
+        "rejections_by_rule": report.rejections_by_rule,
+        "flags_by_rule": report.flags_by_rule,
+        "band_counts": report.band_counts,
+        "score_values": [round(v, 2) for v in report.score_values],
+        "adapters": report.adapters,
+        "source_refusals": report.source_refusals,
+        "enrichment": report.enrichment,
+        "extraction": report.extraction,
+        "embedding_model": report.embedding_model,
+    }
+    return json.dumps(payload, indent=2, default=str) + "\n"
+
+
+if __name__ == "__main__":
+    app()
