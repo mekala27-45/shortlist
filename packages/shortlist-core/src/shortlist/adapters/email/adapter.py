@@ -223,7 +223,7 @@ def _salary_bounds(text: str | None) -> tuple[float | None, float | None]:
     """
     if not text:
         return None, None
-    cleaned = text.replace("–", "-").replace(" to ", "-")
+    cleaned = text.replace("\u2013", "-").replace(" to ", "-")
     parts = [p.strip() for p in cleaned.split("-") if p.strip()]
     if len(parts) != 2:
         return None, None

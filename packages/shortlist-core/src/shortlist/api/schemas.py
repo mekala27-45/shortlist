@@ -186,3 +186,41 @@ class StatsOut(BaseModel):
     score_histogram: list[dict[str, Any]]
     skill_gaps: list[dict[str, Any]]
     last_run: RunOut | None = None
+
+
+class PreparedSummary(BaseModel):
+    """One prepared application, as the Today page lists it."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    job_id: uuid.UUID
+    batch_id: str | None
+    company: str
+    title: str
+    score_total: float | None
+    score_band: str | None
+    apply_url: str
+    resume_variant: str
+    resume_page_count: int
+    bullets_selected: list[str]
+    keyword_coverage_before: float
+    keyword_coverage_after: float
+    needs_attention: list[str]
+    letter_needs_review: bool
+    letter_review_note: str
+    prepared_at: datetime
+
+
+class PreparedDetail(PreparedSummary):
+    """The same plus everything the detail page shows.
+
+    The tailoring diff is the interesting one: which bullets were selected,
+    which were dropped, and the reason for each. It is the only way to tell
+    whether the engine is choosing sensibly, and reading it is how the tags in
+    the master file get tuned.
+    """
+
+    tailoring_diff: dict[str, Any] = Field(default_factory=dict)
+    answer_sheet: dict[str, Any] = Field(default_factory=dict)
+    cover_letter: dict[str, Any] = Field(default_factory=dict)
+    open_questions: list[str] = Field(default_factory=list)

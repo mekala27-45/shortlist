@@ -8,9 +8,10 @@ import {
   SectionTitle,
   Stat,
 } from "@/components/primitives";
+import { PreparedPanel } from "@/components/prepared";
 import { ApiError, api } from "@/lib/api";
 import { relativeDays, roleLabel, salaryRange, shortDate, statusLabel } from "@/lib/format";
-import type { JobDetail, Requirements } from "@/lib/types";
+import type { JobDetail, PreparedDetail, Requirements } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
@@ -33,6 +34,15 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
         </p>
       </Card>
     );
+  }
+
+  // A posting that has not been prepared is the normal case, not an error: the
+  // batch is capped and most postings never reach it.
+  let prepared: PreparedDetail | null = null;
+  try {
+    prepared = await api.preparedFor(id);
+  } catch {
+    prepared = null;
   }
 
   const salary = salaryRange(job.salary_min, job.salary_max, job.salary_currency);
@@ -186,6 +196,20 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
           </div>
         </div>
       </div>
+
+      {prepared ? (
+        <PreparedPanel prepared={prepared} />
+      ) : (
+        <Card className="px-4 py-4">
+          <div className="label">not prepared</div>
+          <p className="mt-1.5 text-xs leading-relaxed text-ink-2">
+            No resume, answer sheet or letter has been generated for this posting. The batch is
+            capped and works down from the highest score, so most postings never reach it. Run{" "}
+            <span className="num text-ink">uv run shortlist prepare</span> to prepare the current
+            batch.
+          </p>
+        </Card>
+      )}
     </div>
   );
 }

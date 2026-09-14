@@ -38,6 +38,7 @@ UQ_COMPANY_ALIAS = "uq_company_alias"
 UQ_TARGET_COMPANY = "uq_target_company"
 UQ_SIGHTING_IDENTITY = "uq_sighting_identity"
 UQ_ADAPTER_RUN = "uq_adapter_run"
+UQ_PREPARED_APPLICATION = "uq_prepared_application_job"
 
 
 def utcnow() -> datetime:
@@ -401,3 +402,65 @@ __all__ = [
     "TargetCompanyRow",
     "utcnow",
 ]
+
+
+class PreparedApplicationRow(SQLModel, table=True):
+    """One posting, prepared: tailored resume, answer sheet, cover letter.
+
+    One row per posting rather than one per attempt. Re-preparing a posting
+    replaces the row and rewrites the artifacts, because the interesting history
+    is the application's outcome, not how many times the resume was rebuilt.
+
+    The file paths point into the artifact directory rather than at bytes in the
+    database. A resume is an artifact of a run: it is reproducible from the
+    posting and the master file, and putting a few hundred kilobytes of PDF in
+    every row buys nothing that a rebuild does not.
+    """
+
+    __tablename__ = "prepared_application"
+    __table_args__ = (
+        UniqueConstraint("job_id", name=UQ_PREPARED_APPLICATION),
+        Index("ix_prepared_application_prepared_at", "prepared_at"),
+        Index("ix_prepared_application_batch", "batch_id"),
+    )
+
+    id: int | None = Field(default=None, primary_key=True)
+    job_id: uuid.UUID = Field(foreign_key="job_posting.id", index=True)
+    batch_id: str | None = Field(default=None, sa_column=Column(String(64)))
+
+    resume_variant: str = Field(sa_column=Column(String(40), nullable=False))
+    resume_docx_path: str = Field(sa_column=Column(Text, nullable=False))
+    resume_pdf_path: str = Field(sa_column=Column(Text, nullable=False))
+    resume_page_count: int = Field(default=0, sa_column=Column(Integer, nullable=False, default=0))
+    bullets_selected: list[str] = Field(
+        default_factory=list, sa_column=Column(JSONB, nullable=False, default=list)
+    )
+    tailoring_diff: dict[str, Any] = Field(
+        default_factory=dict, sa_column=Column(JSONB, nullable=False, default=dict)
+    )
+    keyword_coverage_before: float = Field(
+        default=0.0, sa_column=Column(Float, nullable=False, default=0.0)
+    )
+    keyword_coverage_after: float = Field(
+        default=0.0, sa_column=Column(Float, nullable=False, default=0.0)
+    )
+
+    answer_sheet: dict[str, Any] = Field(
+        default_factory=dict, sa_column=Column(JSONB, nullable=False, default=dict)
+    )
+    needs_attention: list[str] = Field(
+        default_factory=list, sa_column=Column(JSONB, nullable=False, default=list)
+    )
+    open_questions: list[str] = Field(
+        default_factory=list, sa_column=Column(JSONB, nullable=False, default=list)
+    )
+
+    cover_letter: dict[str, Any] = Field(
+        default_factory=dict, sa_column=Column(JSONB, nullable=False, default=dict)
+    )
+    cover_letter_path: str | None = Field(default=None, sa_column=Column(Text))
+    letter_needs_review: bool = Field(
+        default=True, sa_column=Column(Boolean, nullable=False, default=True)
+    )
+
+    prepared_at: datetime = Field(default_factory=utcnow, sa_column=_ts(nullable=False))

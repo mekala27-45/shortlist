@@ -1,7 +1,9 @@
+import Link from "next/link";
 import { JobCard } from "@/components/job-card";
-import { Card, Empty, SectionTitle, Stat } from "@/components/primitives";
+import { BandChip, Card, Chip, Empty, SectionTitle, Stat } from "@/components/primitives";
 import { ApiError, api } from "@/lib/api";
 import { duration, shortDate } from "@/lib/format";
+import type { PreparedSummary } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
@@ -11,6 +13,15 @@ export default async function TodayPage() {
     [batch, stats, runs] = await Promise.all([api.today(), api.stats(), api.runs(1)]);
   } catch (cause) {
     return <ApiDown error={cause} />;
+  }
+
+  // The prepared list is additive: a working pipeline with nothing prepared yet
+  // is a normal state and the page still has to render.
+  let prepared: PreparedSummary[] = [];
+  try {
+    prepared = await api.prepared(batch.cap);
+  } catch {
+    prepared = [];
   }
 
   const lastRun = runs[0] ?? stats.last_run;
@@ -68,6 +79,29 @@ export default async function TodayPage() {
         </section>
       ) : null}
 
+      {prepared.length > 0 ? (
+        <section>
+          <SectionTitle
+            aside={
+              <span className="num">
+                {prepared.filter((p) => p.needs_attention.length > 0).length} need a field from you
+              </span>
+            }
+          >
+            Prepared
+          </SectionTitle>
+          <Card className="divide-y divide-border">
+            {prepared.map((item) => (
+              <PreparedRow key={item.job_id} item={item} />
+            ))}
+          </Card>
+          <p className="mt-2 text-xs leading-relaxed text-ink-3">
+            Nothing here has been submitted, and nothing in this system can submit it. Open each
+            one, read the resume and the letter, and click submit yourself.
+          </p>
+        </section>
+      ) : null}
+
       <section>
         <SectionTitle aside={`${stats.open_postings} open, ${stats.filtered_postings} filtered out`}>
           The batch
@@ -85,6 +119,50 @@ export default async function TodayPage() {
           </div>
         )}
       </section>
+    </div>
+  );
+}
+
+function PreparedRow({ item }: { item: PreparedSummary }) {
+  return (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
+      <span className="num w-8 shrink-0 text-sm text-accent">
+        {item.score_total === null ? "n/a" : item.score_total.toFixed(0)}
+      </span>
+      <BandChip band={item.score_band} />
+      <Link href={`/job/${item.job_id}`} className="min-w-0 flex-1 hover:text-accent">
+        <div className="truncate text-sm">{item.title}</div>
+        <div className="num truncate text-xs text-ink-3">{item.company}</div>
+      </Link>
+      <div className="flex flex-wrap items-center gap-1.5">
+        <Chip tone="muted" title="the summary variant the posting selected">
+          {item.resume_variant}
+        </Chip>
+        <Chip tone="muted">{item.resume_page_count}pp</Chip>
+        {item.needs_attention.length > 0 ? (
+          <Chip tone="warn" title={item.needs_attention.join(", ")}>
+            {item.needs_attention.length} for you
+          </Chip>
+        ) : null}
+      </div>
+      <div className="flex shrink-0 items-center gap-2">
+        <a
+          href={`/api/resume/${item.job_id}`}
+          target="_blank"
+          rel="noreferrer"
+          className="label rounded border border-border bg-track px-2 py-1 text-ink-2 hover:text-ink"
+        >
+          resume
+        </a>
+        <a
+          href={item.apply_url}
+          target="_blank"
+          rel="noreferrer noopener"
+          className="label rounded border border-accent-700 bg-accent/10 px-2 py-1 text-accent-300 hover:bg-accent/20"
+        >
+          open form
+        </a>
+      </div>
     </div>
   );
 }

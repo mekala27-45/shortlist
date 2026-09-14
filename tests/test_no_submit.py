@@ -10,6 +10,12 @@ integration test can establish. They run in CI, and they are written now, in
 Phase 1, so that the first line of Phase 3 browser driver code lands against
 them rather than after them.
 
+Phase 2 added a second rule of the same kind: no generated resume content. The
+tailoring engine selects and orders sentences the user wrote; it does not write
+any. ``test_tailoring_never_invents_content`` proves that for the documents it
+produces, and the tests at the bottom of this file prove the stronger structural
+property, that the code which produces them has no way to call a model at all.
+
 If one of these fails, the fix is to remove the offending code. It is never to
 add an exemption here.
 """
@@ -381,3 +387,111 @@ def test_no_demographic_answer_is_committed_anywhere() -> None:
     assert not offenders, "a committed config answers a demographic question:\n" + "\n".join(
         offenders
     )
+
+
+# --- No generated resume content -------------------------------------------
+
+TAILORING_PACKAGES = ("shortlist/tailor", "shortlist/answers")
+
+
+def _tailoring_sources() -> list[Path]:
+    return [
+        path
+        for path in python_sources()
+        if any(package in path.as_posix() for package in TAILORING_PACKAGES)
+    ]
+
+
+def test_there_is_tailoring_source_to_scan() -> None:
+    """The exclusion-honesty guard, for the tests below."""
+    sources = _tailoring_sources()
+    assert len(sources) >= 8, [p.name for p in sources]
+
+
+def test_nothing_in_the_tailoring_path_can_call_a_language_model() -> None:
+    """The structural half of the no-invention rule.
+
+    Requirement extraction uses a model, and that is fine: it reads someone
+    else's text. Tailoring produces text that goes out under the user's name on
+    a document carrying a personal attestation, so the code that does it has no
+    model client in scope at all. A guard on the output can be argued with; a
+    guard on the imports cannot.
+    """
+    forbidden = re.compile(
+        r"\b(anthropic|openai|google\.generativeai|litellm|transformers|llama_cpp)\b"
+    )
+    offenders: list[str] = []
+    for path in _tailoring_sources():
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if not isinstance(node, (ast.Import, ast.ImportFrom)):
+                continue
+            names = (
+                [alias.name for alias in node.names]
+                if isinstance(node, ast.Import)
+                else [node.module or ""]
+            )
+            for name in names:
+                if forbidden.search(name):
+                    offenders.append(f"{path.relative_to(REPO_ROOT)}:{node.lineno}: {name}")
+    assert not offenders, "the tailoring path imports a model client:\n" + "\n".join(offenders)
+
+
+def test_no_function_in_the_tailoring_path_is_named_for_writing_text() -> None:
+    """Naming is the early warning. A ``rephrase_bullet`` would fail the output
+    guard too, but it would fail it after someone had written it."""
+    forbidden = re.compile(
+        r"^(rephrase|rewrite|paraphrase|generate_|compose_|improve_|embellish|enhance_bullet)",
+    )
+    offenders: list[str] = []
+    for path in _tailoring_sources():
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and forbidden.match(
+                node.name
+            ):
+                offenders.append(f"{path.relative_to(REPO_ROOT)}:{node.lineno}: {node.name}")
+    assert not offenders, "a tailoring function is named for writing text:\n" + "\n".join(offenders)
+
+
+def test_the_resume_template_vocabulary_is_a_frozen_constant() -> None:
+    """Every string on a resume comes from the master file except four headings."""
+    from shortlist.tailor.render_docx import TEMPLATE_STRINGS
+
+    assert isinstance(TEMPLATE_STRINGS, frozenset)
+    assert len(TEMPLATE_STRINGS) == 4
+    assert all(text.isupper() for text in TEMPLATE_STRINGS)
+
+
+def test_the_letter_template_vocabulary_is_one_line() -> None:
+    from shortlist.answers.letter import LETTER_TEMPLATE_STRINGS
+
+    assert frozenset({"Dear Hiring Team,"}) == LETTER_TEMPLATE_STRINGS
+
+
+# --- No em dashes -----------------------------------------------------------
+
+
+def test_no_em_dash_or_en_dash_appears_anywhere_in_the_repository() -> None:
+    """A hard formatting rule from the specification, swept rather than trusted.
+
+    Scanned over source, config and documentation together, because the ways one
+    arrives are a paste into a YAML file and an autocorrect in a markdown file
+    at least as often as a keystroke in code.
+    """
+    suffixes = {".py", ".yaml", ".yml", ".md", ".ts", ".tsx", ".css", ".json", ".toml"}
+    offenders: list[str] = []
+    for path in REPO_ROOT.rglob("*"):
+        if not path.is_file() or path.suffix not in suffixes:
+            continue
+        if any(part in EXEMPT_DIRS for part in path.parts) or path.name in EXEMPT_FILES:
+            continue
+        if path.name in {"package-lock.json", "uv.lock"}:
+            continue
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
+            # The escaped forms are how title normalization names the characters
+            # it strips out of a job title, which is the one legitimate mention.
+            stripped = line.replace("\\u2013", "").replace("\\u2014", "")
+            if "\u2014" in stripped or "\u2013" in stripped:
+                offenders.append(f"{path.relative_to(REPO_ROOT)}:{number}: {line.strip()[:90]}")
+    assert not offenders, "dash characters that are not allowed:\n" + "\n".join(offenders[:20])

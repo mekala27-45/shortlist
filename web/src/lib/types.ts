@@ -160,3 +160,107 @@ export interface Stats {
   skill_gaps: { skill: string; kind: string; postings: number }[];
   last_run: Run | null;
 }
+
+export interface KeywordDelta {
+  before: number;
+  after: number;
+  change: number;
+  required_before: number;
+  required_after: number;
+  gained: string[];
+  lost: string[];
+}
+
+export interface DiffBullet {
+  id: string;
+  score: number;
+  matched: string[];
+  locked?: boolean;
+  reason: string;
+  text: string;
+}
+
+export interface DiffRole {
+  role_id: string;
+  header: string;
+  kept: DiffBullet[];
+  dropped: DiffBullet[];
+}
+
+export interface TailoringDiff {
+  summary_variant: string;
+  summary_reason: string;
+  variants_considered: { id: string; score: number; matched: string[] }[];
+  roles: DiffRole[];
+  skills_order: { group: string; matched: string[]; items: string[] }[];
+  unmatched_posting_tags: string[];
+  keyword_coverage: KeywordDelta;
+  body_coverage: KeywordDelta;
+  pages: number;
+  fit_attempts: {
+    attempt: number;
+    budget: number;
+    bullets: number;
+    pages: number;
+    lines: number;
+    slack: number;
+    action: string;
+  }[];
+}
+
+export interface AnswerEntry {
+  key: string;
+  label: string;
+  value: string | null;
+  kind: string;
+  source: string;
+  confidence: number;
+  note: string;
+  needs_attention: boolean;
+}
+
+export interface AnswerSheet {
+  posting_id: string;
+  company: string;
+  title: string;
+  answers: AnswerEntry[];
+  needs_attention: string[];
+}
+
+export interface CoverLetter {
+  posting_id: string;
+  company: string;
+  title: string;
+  text: string;
+  lines: { kind: string; text: string; source: string; template: string | null }[];
+  slots: Record<string, string>;
+  needs_review: boolean;
+  review_note: string;
+  unfilled_slots: string[];
+}
+
+export interface PreparedSummary {
+  job_id: string;
+  batch_id: string | null;
+  company: string;
+  title: string;
+  score_total: number | null;
+  score_band: ScoreBand | null;
+  apply_url: string;
+  resume_variant: string;
+  resume_page_count: number;
+  bullets_selected: string[];
+  keyword_coverage_before: number;
+  keyword_coverage_after: number;
+  needs_attention: string[];
+  letter_needs_review: boolean;
+  letter_review_note: string;
+  prepared_at: string;
+}
+
+export interface PreparedDetail extends PreparedSummary {
+  tailoring_diff: TailoringDiff;
+  answer_sheet: AnswerSheet;
+  cover_letter: CoverLetter;
+  open_questions: string[];
+}

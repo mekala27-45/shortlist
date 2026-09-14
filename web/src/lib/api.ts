@@ -9,7 +9,16 @@
  * is a card you act on twice.
  */
 
-import type { JobDetail, Page, Run, Stats, TodayBatch, JobSummary } from "./types";
+import type {
+  JobDetail,
+  JobSummary,
+  Page,
+  PreparedDetail,
+  PreparedSummary,
+  Run,
+  Stats,
+  TodayBatch,
+} from "./types";
 
 const BASE = process.env.SHORTLIST_API_URL ?? "http://127.0.0.1:8000";
 
@@ -58,7 +67,18 @@ export const api = {
   job: (id: string) => get<JobDetail>(`/jobs/${id}`),
   runs: (limit = 5) => get<Run[]>("/runs", { limit }),
   stats: () => get<Stats>("/stats"),
+  prepared: (limit = 25) => get<PreparedSummary[]>("/prepared", { limit }),
+  preparedFor: (id: string) => get<PreparedDetail>(`/prepared/${id}`),
 };
+
+/**
+ * The API is not reachable from the browser, by design. A generated resume has
+ * to be, or the preview is a download button. The route handler under
+ * /api/resume proxies exactly those two paths and nothing else.
+ */
+export async function fetchArtifact(path: string): Promise<Response> {
+  return fetch(new URL(path, BASE), { cache: "no-store" });
+}
 
 export async function skipJob(id: string, reason: string): Promise<void> {
   const url = new URL(`/jobs/${id}/skip`, BASE);

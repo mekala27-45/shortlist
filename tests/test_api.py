@@ -15,9 +15,11 @@ from shortlist.adapters.email import GmailAlertAdapter
 from shortlist.api.deps import get_session
 from shortlist.api.main import create_app
 from shortlist.pipeline.ingest import IngestionPipeline
+from shortlist.pipeline.prepare import PreparationService
 from shortlist.pipeline.targets import load_seed_companies, seed_watchlist
 from shortlist.resolver import AtsResolver
 from shortlist.settings import Settings, get_settings
+from shortlist.tailor.pdf import find_soffice
 from shortlist.testing import ReplayTransport, load_messages, load_routes
 from tests.conftest import requires_db
 
@@ -256,3 +258,128 @@ def test_the_api_exposes_no_general_mutation_verbs(method: str) -> None:
     app = create_app()
     for route in app.routes:
         assert method not in (getattr(route, "methods", set()) or set())
+
+
+# --- prepared artifacts ----------------------------------------------------
+
+
+needs_libreoffice = pytest.mark.skipif(
+    find_soffice() is None, reason="LibreOffice is required to produce a PDF"
+)
+
+
+@pytest_asyncio.fixture
+async def with_prepared(populated: AsyncSession, settings: Settings) -> AsyncIterator[AsyncSession]:
+    service = PreparationService(populated, settings=settings)
+    await service.prepare_batch(limit=2)
+    yield populated
+
+
+@pytest_asyncio.fixture
+async def prepared_client(
+    with_prepared: AsyncSession, settings: Settings
+) -> AsyncIterator[httpx.AsyncClient]:
+    app = create_app()
+    app.dependency_overrides[get_session] = lambda: with_prepared
+    app.dependency_overrides[get_settings] = lambda: settings
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://api") as http:
+        yield http
+
+
+@requires_db
+@needs_libreoffice
+async def test_prepared_lists_what_was_built(prepared_client: httpx.AsyncClient) -> None:
+    items = (await prepared_client.get("/prepared")).json()
+    assert items
+    first = items[0]
+    assert first["resume_variant"]
+    assert first["resume_page_count"] <= 2
+    assert first["bullets_selected"]
+    assert first["letter_needs_review"] is True
+    scores = [item["score_total"] for item in items]
+    assert scores == sorted(scores, reverse=True), "the batch is ranked by score"
+
+
+@requires_db
+@needs_libreoffice
+async def test_prepared_detail_carries_the_diff_and_the_answer_sheet(
+    prepared_client: httpx.AsyncClient,
+) -> None:
+    job_id = (await prepared_client.get("/prepared")).json()[0]["job_id"]
+    detail = (await prepared_client.get(f"/prepared/{job_id}")).json()
+
+    assert detail["tailoring_diff"]["roles"]
+    assert detail["tailoring_diff"]["summary_reason"]
+    assert detail["answer_sheet"]["answers"]
+    assert detail["cover_letter"]["text"].startswith("Dear Hiring Team,")
+    assert detail["open_questions"], "the answer library ships unanswered and must say so"
+
+
+@requires_db
+@needs_libreoffice
+async def test_the_resume_is_served_as_a_readable_pdf(
+    prepared_client: httpx.AsyncClient,
+) -> None:
+    job_id = (await prepared_client.get("/prepared")).json()[0]["job_id"]
+    response = await prepared_client.get(f"/prepared/{job_id}/resume.pdf")
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "application/pdf"
+    assert response.content.startswith(b"%PDF")
+    assert "inline" in response.headers.get("content-disposition", "")
+
+
+@requires_db
+@needs_libreoffice
+async def test_the_answer_sheet_never_serves_an_answered_demographic_question(
+    prepared_client: httpx.AsyncClient,
+) -> None:
+    """The lock has to hold through the API too, since this is what the browser reads."""
+    job_id = (await prepared_client.get("/prepared")).json()[0]["job_id"]
+    answers = (await prepared_client.get(f"/prepared/{job_id}")).json()["answer_sheet"]["answers"]
+    demographic = [a for a in answers if a["key"].startswith("eeo_")]
+    assert len(demographic) == 4
+    for answer in demographic:
+        assert answer["value"] == "I do not wish to answer"
+        assert answer["source"] == "eeo_lock"
+
+
+@requires_db
+async def test_a_posting_with_nothing_prepared_says_so(client: httpx.AsyncClient) -> None:
+    jobs = (await client.get("/jobs", params={"limit": 1})).json()["items"]
+    response = await client.get(f"/prepared/{jobs[0]['id']}")
+    assert response.status_code == 404
+    assert "shortlist prepare" in response.json()["detail"]
+
+
+@requires_db
+async def test_an_artifact_outside_the_artifact_directory_is_refused(
+    with_prepared: AsyncSession, settings: Settings
+) -> None:
+    """A row written by an older run must fail closed rather than read what it names.
+
+    The path comes from the database rather than from the request, so this is
+    not an injection. It is the weaker failure it protects against: an artifact
+    directory that moved, and a route that would happily open /etc/passwd if a
+    row ever said so.
+    """
+    from sqlalchemy import select as sa_select
+
+    from shortlist.db.models import PreparedApplicationRow
+
+    row = (await with_prepared.execute(sa_select(PreparedApplicationRow))).scalars().first()
+    if row is None:
+        pytest.skip("nothing prepared")
+    row.resume_pdf_path = "/etc/passwd"
+    with_prepared.add(row)
+    await with_prepared.commit()
+
+    app = create_app()
+    app.dependency_overrides[get_session] = lambda: with_prepared
+    app.dependency_overrides[get_settings] = lambda: settings
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://api"
+    ) as http:
+        response = await http.get(f"/prepared/{row.job_id}/resume.pdf")
+    assert response.status_code == 410
+    assert "artifact directory" in response.json()["detail"]

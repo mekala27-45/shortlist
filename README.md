@@ -41,6 +41,21 @@ no benchmark for one person's job search. The golden set of thirty hand-labeled
 postings is the only real check, and it goes stale in about six weeks. Rebuild it
 monthly. See [docs/scoring.md](docs/scoring.md).
 
+**The tailoring engine cannot make a claim you have not written.** It selects,
+orders and formats sentences from `config/master_resume.yaml` and writes none of
+its own, which is enforced by four separate checks and is the point rather than
+a limitation. The consequence worth knowing: if a posting asks for something you
+have never done, the resume will not mention it, and the dashboard will list it
+under "asked for and not on the resume". That list is the useful output. See
+[docs/tailoring.md](docs/tailoring.md).
+
+**Whole-document keyword coverage barely moves, and that is honest.** The skills
+section lists everything you have and is always rendered in full, so an ATS
+keyword filter sees close to complete coverage whether tailoring ran or not.
+The number that moves is coverage inside the summary and the selected bullets,
+which is what a human reads. Both are stored so the Phase 3 analytics can put
+them against response rate rather than assuming.
+
 **No amount of automation fixes a resume that is not competitive for the role.**
 This system finds postings faster and applies to them more consistently. It does
 not make you a stronger candidate. If the response rate stays near zero across
@@ -72,7 +87,9 @@ EXTRACT     structured requirements through a language model with a Pydantic
 SCORE       configurable hard filters, then a six component weighted score with
             every component stored and a human readable explanation
 
-PREPARE     tailored resume, answer sheet, cover letter                 (Phase 2)
+PREPARE     a resume tailored to the posting from bullets you wrote, an answer
+            sheet for the form, and a cover letter assembled from your own
+            material, validated and rendered to DOCX and PDF
 
 FILL        Playwright against your own Chrome profile: fill, screenshot,
             stop at submit                                              (Phase 3)
@@ -80,8 +97,8 @@ FILL        Playwright against your own Chrome profile: fill, screenshot,
 TRACK       Gmail watcher classifies replies, state machine, analytics   (Phase 3)
 ```
 
-Phase 1 is complete: everything through SCORE, plus the read API and the Today,
-Pipeline and Job detail pages. Phases 2 and 3 are not built yet.
+Phases 1 and 2 are complete: everything through PREPARE, plus the read API and
+the Today, Pipeline and Job detail pages. Phase 3 is not built yet.
 
 ---
 
@@ -105,14 +122,23 @@ Pipeline and Job detail pages. Phases 2 and 3 are not built yet.
 - **No storing your passwords.** The browser profile holds your sessions; the
   system never sees a credential.
 - **No fabricated resume content.** The tailoring engine selects and orders
-  bullets you wrote. It does not generate new claims, metrics or job titles, and
-  a test enforces it.
+  bullets you wrote. It does not generate new claims, metrics or job titles.
+  Four checks enforce it: the renderer records the provenance of every line, the
+  finished PDF is diffed against that record, the finished PDF is independently
+  checked against the master file, and CI walks the imports of the tailoring
+  package to prove it cannot reach a language model at all.
+- **No generated cover letter prose.** A letter is assembled from blocks you
+  wrote plus facts quoted out of the posting. The letters are plain as a result.
+- **No guessed form answers.** A field with no defensible answer is reported
+  rather than filled, including every years-of-experience question about a skill
+  with no role behind it.
 
 ---
 
 ## Setup
 
-Needs Python 3.12, `uv`, Node 20 or later, and a Postgres 16.
+Needs Python 3.12, `uv`, Node 20 or later, a Postgres 16, and LibreOffice for
+the DOCX to PDF step.
 
 ```bash
 git clone <this repo> && cd shortlist
@@ -125,14 +151,25 @@ uv run alembic upgrade head
 uv run shortlist seed         # config/companies.yaml into the watchlist
 uv run shortlist resolve-ats  # find each company's ATS board, cache the answer
 uv run shortlist ingest       # one run
+
+uv run shortlist check-profile  # what is still missing from your master resume and profile
+uv run shortlist prepare        # tailor the batch: resume, answer sheet, letter
+
 uv run shortlist serve        # the API on :8000
 
 cd web && npm install
 SHORTLIST_API_URL=http://127.0.0.1:8000 npm run dev
 ```
 
-Then work through [docs/setting-up-alerts.md](docs/setting-up-alerts.md), which
-is the half hour that turns on coverage for the sites this system does not fetch.
+Two setup jobs are worth doing properly before the first real batch.
+
+[docs/setting-up-alerts.md](docs/setting-up-alerts.md) is the half hour that
+turns on coverage for the sites this system does not fetch.
+
+`config/profile.yaml` and `config/approved_answers.yaml` are the hour that makes
+reviewing a prepared application take ten seconds instead of five minutes.
+`uv run shortlist check-profile` lists exactly what is still missing; see
+[docs/answer-sheet.md](docs/answer-sheet.md).
 
 ### Configuration
 
@@ -150,6 +187,10 @@ four layers into an adapter on a 3am cron run.
 | `config/scoring.yaml` | weights, bands, the role taxonomy scores |
 | `config/companies.yaml` | seed companies for the watchlist |
 | `config/agencies.yaml` | staffing firms, for repost detection |
+| `config/master_resume.yaml` | every sentence a generated resume may contain |
+| `config/profile.yaml` | every answer a form keeps asking for |
+| `config/approved_answers.yaml` | your text for the open questions, reused verbatim |
+| `config/eeo_override.yaml` | gitignored, absent by default, and the only way a demographic question gets answered |
 
 Every adapter that needs a credential disables itself with a message naming the
 variable when it is missing, and the run report shows it as `disabled` rather
@@ -185,11 +226,14 @@ packages/shortlist-core/src/shortlist/
   dedupe/         the key, the merge policy, agency repost detection
   extract/        requirement extraction and the skill vocabulary
   score/          hard filters, the weighted scorer, the explanation builder
-  pipeline/       the ingestion run, partial posting enrichment, target loading
+  pipeline/       the ingestion run, partial posting enrichment, preparing a batch
+  tailor/         the master resume, bullet selection, DOCX and PDF, the no-invention guard
+  answers/        the profile, the answer sheet matcher, cover letters, the answer library
   api/            FastAPI read routes
   testing/        the replay transport the fixture tests and the offline run use
 web/              Next.js dashboard
-docs/             setting up alerts, adding a source, ATS quirks, scoring
+docs/             setting up alerts, adding a source, ATS quirks, scoring,
+                  tailoring, the answer sheet
 ```
 
 ---
@@ -200,11 +244,18 @@ docs/             setting up alerts, adding a source, ATS quirks, scoring
 uv run ruff check packages tests scripts
 uv run mypy packages/shortlist-core/src tests scripts
 uv run pytest -q                        # needs a Postgres; see tests/conftest.py
-uv run pytest tests/test_no_submit.py   # the rule that does not bend
+uv run pytest tests/test_no_submit.py   # the rules that do not bend
+uv run pytest tests/test_tailoring.py   # including the no-invention boundary
 ```
 
 CI runs the no-submit check first and on its own, so it fails in twenty seconds
-rather than after the full suite.
+rather than after the full suite. It covers both hard rules: no code path that
+submits, and no code path in the tailoring packages that can reach a language
+model.
+
+The tailoring tests need LibreOffice on PATH to produce a PDF and skip without
+it. Do not let them stay skipped: `test_tailoring_never_invents_content` is the
+test that keeps the resume honest.
 
 ### Testing notes
 

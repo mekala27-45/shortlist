@@ -117,7 +117,7 @@ def canonical_listing_url(url: str) -> str:
 
 
 _SALARY = re.compile(
-    r"\$\s?\d{2,3}(?:,\d{3})?(?:\s?[kK])?\s*(?:-|to|–)\s*\$?\s?\d{2,3}(?:,\d{3})?(?:\s?[kK])?"
+    r"\$\s?\d{2,3}(?:,\d{3})?(?:\s?[kK])?\s*(?:-|to|\u2013)\s*\$?\s?\d{2,3}(?:,\d{3})?(?:\s?[kK])?"
 )
 
 
@@ -135,7 +135,10 @@ def split_company_location(value: str) -> tuple[str, str | None]:
     cleaned = EmailParser.clean(value)
     if not cleaned:
         return "", None
-    for separator in (" · ", " – ", " - ", " | ", ", "):
+    # The dash separators are written as escapes rather than as the characters
+    # themselves: the repository rule is that neither appears in a source file,
+    # and a sweep with an exemption list stops being a rule.
+    for separator in (" \u00b7 ", " \u2013 ", " - ", " | ", ", "):
         if separator in cleaned:
             head, _, tail = cleaned.rpartition(separator)
             tail = tail.strip()

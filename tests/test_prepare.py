@@ -1,0 +1,255 @@
+"""The prepare step, end to end, against a real Postgres.
+
+The layer tests above this one prove that a resume renders and that an answer
+sheet refuses to guess. What only shows up when it is assembled is the selection
+of what to prepare at all, and that is where the rules with consequences live:
+the daily cap, the band floor, and the agency exclusion.
+
+The agency one is the easiest to get wrong and the most expensive. A staffing
+firm's repost of someone else's requisition scores exactly like the real thing,
+because it is the same job description. Preparing it puts a tailored resume into
+a pipeline the employer never sees, and the user would have no way to tell from
+the dashboard that it happened.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlmodel import col
+
+from shortlist.db.models import JobPostingRow, PreparedApplicationRow
+from shortlist.pipeline.prepare import PREPARABLE_BANDS, PreparationService
+from shortlist.schema.enums import ApplicationStatus, ScoreBand
+from shortlist.settings import Settings
+from shortlist.tailor.pdf import find_soffice
+from shortlist.testing import ReplayTransport
+from tests.conftest import requires_db
+from tests.test_pipeline import _prepare as seed_watchlist_and_boards
+from tests.test_pipeline import _run as run_ingestion
+
+needs_libreoffice = pytest.mark.skipif(
+    find_soffice() is None, reason="LibreOffice is required to produce a PDF"
+)
+
+
+async def _ingest(
+    session: AsyncSession, settings: Settings, transport: ReplayTransport, fixture_dir: Path
+) -> None:
+    await seed_watchlist_and_boards(session, settings, transport)
+    await run_ingestion(session, settings, transport, fixture_dir)
+
+
+@requires_db
+@needs_libreoffice
+async def test_a_prepared_batch_writes_artifacts_and_a_row_per_posting(
+    session: AsyncSession,
+    settings: Settings,
+    lenient_transport: ReplayTransport,
+    fixture_dir: Path,
+) -> None:
+    await _ingest(session, settings, lenient_transport, fixture_dir)
+
+    service = PreparationService(session, settings=settings)
+    report = await service.prepare_batch(limit=4)
+
+    assert report.prepared, "nothing reached the prepared batch"
+    assert not report.skipped, [s.reason for s in report.skipped]
+
+    for item in report.prepared:
+        assert item.resume.pdf_path.exists()
+        assert item.resume.docx_path.exists()
+        assert item.letter_path.exists()
+        assert item.resume.page_count <= 2
+        assert item.resume.validation.ok, item.resume.validation.failure_report()
+
+        sheet = json.loads((item.resume.pdf_path.parent / "answer_sheet.json").read_text())
+        assert sheet["posting_id"] == str(item.posting.id)
+        diff = json.loads((item.resume.pdf_path.parent / "tailoring_diff.json").read_text())
+        assert diff["summary_variant"] == item.resume.selection.summary.variant_id
+
+    rows = (await session.execute(select(PreparedApplicationRow))).scalars().all()
+    assert len(rows) == len(report.prepared)
+    for row in rows:
+        assert row.bullets_selected
+        assert row.tailoring_diff["roles"]
+        assert row.cover_letter["text"]
+        assert row.letter_needs_review is True
+
+
+@requires_db
+@needs_libreoffice
+async def test_preparing_moves_a_posting_to_the_prepared_state(
+    session: AsyncSession,
+    settings: Settings,
+    lenient_transport: ReplayTransport,
+    fixture_dir: Path,
+) -> None:
+    await _ingest(session, settings, lenient_transport, fixture_dir)
+    report = await PreparationService(session, settings=settings).prepare_batch(limit=2)
+
+    for item in report.prepared:
+        row = await session.get(JobPostingRow, item.posting.id)
+        assert row is not None
+        assert row.status == ApplicationStatus.PREPARED.value
+
+
+@requires_db
+@needs_libreoffice
+async def test_the_daily_cap_cannot_be_exceeded_by_asking_for_more(
+    session: AsyncSession,
+    settings: Settings,
+    lenient_transport: ReplayTransport,
+    fixture_dir: Path,
+) -> None:
+    """The last place the cap could be enforced, and it is enforced here too.
+
+    The settings class already rejects a value above the ceiling at startup, so
+    this is belt and braces. It is worth the second check because the argument
+    comes from a command line flag and a person in a hurry will try it.
+    """
+    await _ingest(session, settings, lenient_transport, fixture_dir)
+    service = PreparationService(session, settings=settings)
+    report = await service.prepare_batch(limit=1000)
+    assert len(report.prepared) <= settings.daily_batch_cap
+
+
+@requires_db
+@needs_libreoffice
+async def test_nothing_below_tier_b_and_no_agency_repost_is_ever_prepared(
+    session: AsyncSession,
+    settings: Settings,
+    lenient_transport: ReplayTransport,
+    fixture_dir: Path,
+) -> None:
+    await _ingest(session, settings, lenient_transport, fixture_dir)
+    service = PreparationService(session, settings=settings)
+    report = await service.prepare_batch(limit=settings.daily_batch_cap)
+
+    assert report.prepared
+    for item in report.prepared:
+        assert item.posting.score is not None
+        assert item.posting.score.band in PREPARABLE_BANDS
+        assert not item.posting.is_agency_repost
+        assert item.posting.closed_at is None
+        row = await session.get(JobPostingRow, item.posting.id)
+        assert row is not None
+        assert row.filtered is False
+
+    flagged = (
+        (
+            await session.execute(
+                select(JobPostingRow).where(col(JobPostingRow.is_agency_repost).is_(True))
+            )
+        )
+        .scalars()
+        .all()
+    )
+    assert flagged, "the fixtures include agency reposts; this test proves nothing without them"
+    prepared_ids = {
+        row.job_id
+        for row in (await session.execute(select(PreparedApplicationRow))).scalars().all()
+    }
+    assert not (prepared_ids & {row.id for row in flagged})
+
+
+@requires_db
+@needs_libreoffice
+async def test_a_second_run_does_not_re_prepare_what_is_already_done(
+    session: AsyncSession,
+    settings: Settings,
+    lenient_transport: ReplayTransport,
+    fixture_dir: Path,
+) -> None:
+    await _ingest(session, settings, lenient_transport, fixture_dir)
+    service = PreparationService(session, settings=settings)
+    first = await service.prepare_batch(limit=3)
+    second = await service.prepare_batch(limit=3)
+
+    assert first.prepared
+    first_ids = {item.resume.posting_id for item in first.prepared}
+    second_ids = {item.resume.posting_id for item in second.prepared}
+    assert not (first_ids & second_ids), "the same posting was prepared twice"
+
+    rows = (await session.execute(select(PreparedApplicationRow))).scalars().all()
+    assert len(rows) == len(first.prepared) + len(second.prepared)
+
+
+@requires_db
+@needs_libreoffice
+async def test_re_preparing_the_same_posting_replaces_its_row(
+    session: AsyncSession,
+    settings: Settings,
+    lenient_transport: ReplayTransport,
+    fixture_dir: Path,
+) -> None:
+    await _ingest(session, settings, lenient_transport, fixture_dir)
+    service = PreparationService(session, settings=settings)
+    first = await service.prepare_batch(limit=1, batch_id="one")
+    assert first.prepared
+
+    again = await service.prepare_batch(limit=1, batch_id="two", force=True)
+    assert again.prepared
+    assert again.prepared[0].resume.posting_id == first.prepared[0].resume.posting_id
+
+    rows = (
+        (
+            await session.execute(
+                select(PreparedApplicationRow).where(
+                    col(PreparedApplicationRow.job_id) == first.prepared[0].posting.id
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    assert len(rows) == 1, "re-preparing must replace the row, not add a second one"
+    assert rows[0].batch_id == "two"
+
+
+@requires_db
+@needs_libreoffice
+async def test_every_prepared_application_carries_its_open_questions(
+    session: AsyncSession,
+    settings: Settings,
+    lenient_transport: ReplayTransport,
+    fixture_dir: Path,
+) -> None:
+    """The library ships unanswered, so every application should say so.
+
+    This is the mechanism that turns "write your why-this-company paragraph
+    once" from a good intention into something the dashboard keeps asking for.
+    """
+    await _ingest(session, settings, lenient_transport, fixture_dir)
+    report = await PreparationService(session, settings=settings).prepare_batch(limit=2)
+    for item in report.prepared:
+        assert item.open_questions
+        assert any("why_this_company" in question for question in item.open_questions)
+
+
+@requires_db
+@needs_libreoffice
+async def test_the_tier_a_letter_asks_for_more_than_the_tier_b_letter(
+    session: AsyncSession,
+    settings: Settings,
+    lenient_transport: ReplayTransport,
+    fixture_dir: Path,
+) -> None:
+    await _ingest(session, settings, lenient_transport, fixture_dir)
+    report = await PreparationService(session, settings=settings).prepare_batch(limit=25)
+
+    by_band = {
+        item.posting.score.band: item.letter
+        for item in report.prepared
+        if item.posting.score is not None
+    }
+    assert ScoreBand.TIER_A in by_band
+    assert by_band[ScoreBand.TIER_A].needs_review
+    assert "Tier A" in by_band[ScoreBand.TIER_A].review_note
+    if ScoreBand.TIER_B in by_band:
+        assert by_band[ScoreBand.TIER_B].needs_review
+        assert "Tier A" not in by_band[ScoreBand.TIER_B].review_note

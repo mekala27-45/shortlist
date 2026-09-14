@@ -3,6 +3,8 @@
 shortlist seed            load config/companies.yaml into the watchlist
 shortlist resolve-ats     probe ATS endpoints for every watchlist company
 shortlist ingest          one ingestion run
+shortlist prepare         tailor a resume, answer sheet and letter for the batch
+shortlist check-profile   validate the master resume and profile, and say what is missing
 shortlist report          print the last run
 shortlist gmail-auth      the one time Gmail consent flow, read-only scope
 shortlist record-fixtures capture live responses over the synthesized ones
@@ -232,6 +234,122 @@ def report(limit: Annotated[int, typer.Option(help="How many runs to show")] = 5
         await dispose_engine(settings)
 
     asyncio.run(run())
+
+
+@app.command()
+def prepare(
+    limit: Annotated[
+        int | None,
+        typer.Option(help="How many to prepare. Capped by SHORTLIST_DAILY_BATCH_CAP."),
+    ] = None,
+    batch: Annotated[str | None, typer.Option(help="Batch label; defaults to today")] = None,
+    force: Annotated[
+        bool, typer.Option(help="Re-prepare postings that already have artifacts")
+    ] = False,
+    json_report: Annotated[
+        Path | None, typer.Option(help="Write the batch report here as JSON")
+    ] = None,
+) -> None:
+    """Prepare the batch: tailored resume, answer sheet and cover letter per posting.
+
+    Prepares. Does not submit anything, and there is no flag that makes it.
+    """
+    settings = _boot()
+
+    async def run() -> None:
+        from shortlist.db.session import dispose_engine, session_scope
+        from shortlist.pipeline.prepare import PreparationService
+
+        async with session_scope(settings) as session:
+            service = PreparationService(session, settings=settings)
+            report_data = await service.prepare_batch(limit=limit, batch_id=batch, force=force)
+
+        typer.echo(
+            f"\nbatch {report_data.batch_id}: considered {report_data.considered}, "
+            f"prepared {len(report_data.prepared)}, skipped {len(report_data.skipped)}, "
+            f"cap {report_data.cap}"
+        )
+        for item in report_data.prepared:
+            score = f"{item.posting.score.total:.0f}" if item.posting.score else "  "
+            band = item.posting.score.band.value if item.posting.score else "unscored"
+            typer.echo(
+                f"  {score:>3} {band:<8} {item.posting.company_raw or item.posting.company:<24} "
+                f"{item.posting.title[:42]:<44} {item.resume.selection.summary.variant_id:<10} "
+                f"{item.resume.page_count}pp"
+            )
+            if item.needs_attention:
+                typer.echo(f"        needs you: {', '.join(item.needs_attention)}")
+        for skipped in report_data.skipped:
+            typer.echo(f"  skipped {skipped.company} {skipped.title}: {skipped.reason[:120]}")
+        if report_data.prepared:
+            typer.echo(
+                "\nNothing here has been submitted. Open each one, read it, and click submit "
+                "yourself."
+            )
+        if json_report is not None:
+            json_report.parent.mkdir(parents=True, exist_ok=True)
+            json_report.write_text(json.dumps(report_data.as_dict(), indent=2), encoding="utf-8")
+            typer.echo(f"report written to {json_report}")
+        await dispose_engine(settings)
+
+    asyncio.run(run())
+
+
+@app.command(name="check-profile")
+def check_profile() -> None:
+    """Validate the master resume and the profile, and list what is still missing.
+
+    Worth running after any edit to either file. Both are loaded with the same
+    validation the pipeline uses, so a tag typo or a locked bullet that does not
+    exist shows up here rather than in the middle of a batch.
+    """
+    settings = _boot()
+    from shortlist.answers.library import load_library
+    from shortlist.answers.profile import load_eeo_overrides, load_profile
+    from shortlist.tailor.master import load_master_resume
+
+    config_dir = Path(settings.config_dir)
+    master = load_master_resume(config_dir / "master_resume.yaml", settings=settings)
+    profile = load_profile(config_dir / "profile.yaml")
+    library = load_library(config_dir / "approved_answers.yaml")
+
+    typer.echo(
+        f"master resume: {len(master.all_bullets)} bullets across {len(master.experience)} roles, "
+        f"{len(master.summary_variants)} summary variants, "
+        f"{sum(len(g.items) for g in master.skills)} skills, "
+        f"{len(master.letter_blocks)} letter blocks"
+    )
+    caps = sum(role.max_bullets for role in master.experience)
+    typer.echo(
+        f"  at most {caps} bullets fit one resume, so {len(master.all_bullets) - caps} are held in reserve"
+    )
+
+    missing = list(profile.personal.missing)
+    if profile.authorization.requires_sponsorship_future is None:
+        missing.append("authorization.requires_sponsorship_future")
+    if not profile.compensation.is_set:
+        missing.append("compensation.acceptable_range")
+    typer.echo(f"\nprofile: {len(profile.experience_years)} skills with a years answer")
+    if missing:
+        typer.echo("  fill these in config/profile.yaml, forms ask for them:")
+        for name in missing:
+            typer.echo(f"    {name}")
+    else:
+        typer.echo("  nothing missing")
+
+    overrides = load_eeo_overrides(settings.eeo_override_path)
+    typer.echo(
+        f"\ndemographic questions: {len(overrides)} answered by override, "
+        f"{4 - len(overrides)} declined"
+    )
+
+    unanswered = library.unanswered
+    typer.echo(
+        f"\napproved answers: {len(library.entries) - len(unanswered)} of {len(library.entries)} written"
+    )
+    for entry in unanswered:
+        shape = entry.question_shapes[0] if entry.question_shapes else entry.id
+        typer.echo(f"    {entry.id:<26} {shape}")
 
 
 @app.command(name="gmail-auth")

@@ -31,7 +31,7 @@ ITEM_URL = "https://hn.algolia.com/api/v1/items/{story_id}"
 
 # Only comments that look like a job ad. A "who is hiring" thread also carries
 # meta discussion, and none of that is a posting.
-_SEPARATOR = re.compile(r"\s*[|•–]\s*")
+_SEPARATOR = re.compile(r"\s*[|•\u2013]\s*")
 _URL_IN_TEXT = re.compile(r"https?://[^\s<>\"']+")
 _REMOTE_WORD = re.compile(r"\bremote\b", re.I)
 _ONSITE_WORD = re.compile(r"\b(onsite|on-site|hybrid)\b", re.I)

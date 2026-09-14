@@ -15,7 +15,7 @@ from bs4 import BeautifulSoup
 
 _WS_RUN = re.compile(r"[ \t ]+")
 _BLANK_RUN = re.compile(r"\n{3,}")
-_BULLET_FIX = re.compile(r"^[\s]*[•●▪·\*\-–]\s*", re.MULTILINE)
+_BULLET_FIX = re.compile(r"^[\s]*[•●▪·\*\-\u2013]\s*", re.MULTILINE)
 
 # Blocks that carry no job information and inflate every hash and every token
 # count. Removed before text extraction.

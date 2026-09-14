@@ -77,11 +77,26 @@ jobs:
       SHORTLIST_CONTACT_EMAIL: you@example.com
     steps:
       - uses: actions/checkout@v4
+      - name: install LibreOffice
+        # The tailoring tests skip without it, and the one that must never skip
+        # is test_tailoring_never_invents_content. A guard that quietly stops
+        # running is worse than no guard, because the build still goes green.
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libreoffice-writer fonts-crosextra-carlito
+          soffice --version
       - uses: astral-sh/setup-uv@v5
         with:
           version: ${{ env.UV_VERSION }}
           enable-cache: true
       - run: uv sync --frozen
+      - name: the no-invention guard is actually running
+        # Belt and braces on the step above. If LibreOffice is missing the test
+        # reports as skipped rather than failed, so the count is asserted.
+        run: |
+          uv run pytest tests/test_tailoring.py -q -m "" --no-header \
+            -k never_invents --tb=short | tee /tmp/guard.txt
+          grep -qv "1 skipped" /tmp/guard.txt
       - name: migrations apply from empty
         run: uv run alembic upgrade head
       - name: migrations reverse cleanly

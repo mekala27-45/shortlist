@@ -173,7 +173,7 @@ def _inline_defs(schema: dict[str, Any]) -> dict[str, Any]:
 # --- The no-key path ------------------------------------------------------
 
 _YEARS_RANGE = re.compile(
-    r"(\d{1,2})\s*(?:\+|plus)?\s*(?:-|to|–)\s*(\d{1,2})\s*(?:\+)?\s*(?:years|yrs|yr)",
+    r"(\d{1,2})\s*(?:\+|plus)?\s*(?:-|to|\u2013)\s*(\d{1,2})\s*(?:\+)?\s*(?:years|yrs|yr)",
     re.IGNORECASE,
 )
 _YEARS_MIN = re.compile(
