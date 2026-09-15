@@ -112,9 +112,14 @@ def test_up_waits_for_a_service_and_gives_up_rather_than_hanging(
 
 
 def test_up_treats_any_response_as_up() -> None:
-    """Including an error response. A 500 means something is listening, and the
-    question here is whether the port is answering rather than whether the
-    service is happy."""
+    """Including an error response.
+
+    The question is whether the port is answering, not whether the service is
+    happy. That is only a safe assumption because the caller refuses to start
+    anything on a port that was already busy, which the next test covers.
+    Without that check this would happily report success on somebody else's
+    server, which is exactly what it did the first time it shipped.
+    """
 
     class Answering:
         @staticmethod
@@ -122,6 +127,61 @@ def test_up_treats_any_response_as_up() -> None:
             return "500 but listening"
 
     assert cli._wait_for("http://127.0.0.1:1/health", Answering, label="api") is True
+
+
+def test_a_busy_port_stops_the_command_instead_of_racing_for_it() -> None:
+    """The bug this replaced.
+
+    The dashboard lost the port, died with EADDRINUSE, and the wait succeeded
+    anyway because the process that already held the port answered the poll. The
+    command then printed a link to a stale server from an earlier session, which
+    is worse than not starting at all.
+    """
+    import socket
+
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as held:
+        held.bind(("127.0.0.1", 0))
+        held.listen(1)
+        busy = held.getsockname()[1]
+
+        assert cli._port_in_use("127.0.0.1", busy) is True
+        with pytest.raises(typer.Exit) as raised:
+            cli._refuse_busy_port("127.0.0.1", busy, label="the dashboard", flag="--web-port")
+        assert raised.value.exit_code == 1
+
+
+def test_a_free_port_is_not_refused() -> None:
+    """Guard the guard. A check that always fires stops the command dead."""
+    import socket
+
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+        probe.bind(("127.0.0.1", 0))
+        free = probe.getsockname()[1]
+
+    assert cli._port_in_use("127.0.0.1", free) is False
+    cli._refuse_busy_port("127.0.0.1", free, label="the API", flag="--port")
+
+
+def test_a_child_that_dies_ends_the_wait_immediately() -> None:
+    """Sitting out ninety seconds on a process that is already gone is a worse
+    version of the hang this command exists to remove."""
+    polled = {"n": 0}
+
+    class Refusing:
+        @staticmethod
+        def get(_url: str, **_: object) -> None:
+            polled["n"] += 1
+            raise ConnectionError("not listening")
+
+    class Dead:
+        returncode = 1
+
+        @staticmethod
+        def poll() -> int:
+            return 1
+
+    assert cli._wait_for("http://127.0.0.1:1", Refusing, label="dash", child=Dead) is False  # type: ignore[arg-type]
+    assert polled["n"] == 0, "it polled the URL despite the child already being gone"
 
 
 def test_stopping_insists_when_a_child_ignores_the_first_request() -> None:

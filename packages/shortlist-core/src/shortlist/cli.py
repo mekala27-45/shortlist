@@ -22,6 +22,7 @@ import json
 import os
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import time
@@ -183,10 +184,56 @@ def _migrate() -> None:
     typer.echo("schema     up to date")
 
 
-def _wait_for(url: str, httpx: Any, *, label: str) -> bool:
-    """Poll until it answers. Anything that answers at all counts as up."""
+def _port_in_use(host: str, port: int) -> bool:
+    """Whether something is already listening there."""
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+        probe.settimeout(0.5)
+        return probe.connect_ex((host, port)) == 0
+
+
+def _refuse_busy_port(host: str, port: int, *, label: str, flag: str) -> None:
+    """Stop before starting a child that will lose a race it cannot win.
+
+    Without this the child starts, fails with EADDRINUSE, and the wait below
+    succeeds anyway because something is listening on that port: whatever was
+    already there. The command then prints a URL pointing at a stale server from
+    an earlier session, which is worse than not starting at all.
+    """
+    if not _port_in_use(host, port):
+        return
+    typer.secho(
+        f"\nSomething is already listening on port {port}, so {label} was not started.\n\n"
+        f"Usually that is {label} left running in another window. Close that window, or\n"
+        f"find and stop it:\n\n"
+        f"    Get-Process -Id (Get-NetTCPConnection -LocalPort {port} -State Listen).OwningProcess\n\n"
+        f"Then run this again. To use a different port instead: {flag} {port + 1}",
+        fg=typer.colors.RED,
+        err=True,
+    )
+    raise typer.Exit(1)
+
+
+def _wait_for(
+    url: str, httpx: Any, *, label: str, child: subprocess.Popen[bytes] | None = None
+) -> bool:
+    """Poll until it answers.
+
+    Any response counts, including an error one: the question here is whether
+    the port is answering, not whether the service is happy, and the caller has
+    already established that nothing else was on that port before it started.
+
+    A child that exits ends the wait immediately. Sitting out the full timeout
+    on a process that is already gone is the hang this command exists to remove.
+    """
     deadline = time.monotonic() + STARTUP_TIMEOUT_SECONDS
     while time.monotonic() < deadline:
+        if child is not None and child.poll() is not None:
+            typer.secho(
+                f"\n{label} exited before it started listening. Its output is above.",
+                fg=typer.colors.RED,
+                err=True,
+            )
+            return False
         try:
             httpx.get(url, timeout=2.0)
         except Exception:  # noqa: BLE001 - not listening yet is the normal case here
@@ -199,6 +246,43 @@ def _wait_for(url: str, httpx: Any, *, label: str) -> bool:
         err=True,
     )
     return False
+
+
+def _start_dashboard(web_port: int, api_url: str, httpx: Any) -> subprocess.Popen[bytes] | None:
+    """Start the Next.js dev server, or say plainly why it was skipped.
+
+    A missing dashboard is not a reason to take the API down with it: the CLI
+    works without it, and "npm install has never been run here" should read as a
+    note rather than a crash.
+    """
+    web_dir = REPO_ROOT / "web"
+    # Resolved rather than named. On Windows npm is npm.cmd, which a bare "npm"
+    # does not find without a shell, and reaching for shell=True to paper over
+    # that is how an argument becomes a command.
+    npm = shutil.which("npm")
+    if not (web_dir / "node_modules").exists():
+        typer.secho(
+            f"\ndashboard  not installed. Run 'npm install' in {web_dir} once, then start "
+            f"this again. The API is up in the meantime.",
+            fg=typer.colors.YELLOW,
+        )
+        return None
+    if npm is None:
+        typer.secho(
+            "\ndashboard  npm is not on PATH, so it was not started. The API is up.",
+            fg=typer.colors.YELLOW,
+        )
+        return None
+
+    typer.echo(f"dashboard  starting on http://localhost:{web_port}")
+    child = subprocess.Popen(  # noqa: S603 - fixed argv, which-resolved binary, no shell
+        [npm, "run", "dev", "--", "--port", str(web_port)],
+        cwd=web_dir,
+        env={**os.environ, "SHORTLIST_API_URL": api_url},
+    )
+    if _wait_for(f"http://localhost:{web_port}", httpx, label="the dashboard", child=child):
+        typer.secho(f"\n  Open http://localhost:{web_port}\n", fg=typer.colors.CYAN, bold=True)
+    return child
 
 
 def _stop(children: list[subprocess.Popen[bytes]]) -> None:
@@ -793,6 +877,10 @@ def up(  # noqa: PLR0917 - typer declares options positionally
     if migrate:
         _migrate()
 
+    _refuse_busy_port(host, port, label="the API", flag="--port")
+    if web:
+        _refuse_busy_port("127.0.0.1", web_port, label="the dashboard", flag="--web-port")
+
     children: list[subprocess.Popen[bytes]] = []
     try:
         typer.echo(f"api        starting on http://{host}:{port}")
@@ -812,49 +900,27 @@ def up(  # noqa: PLR0917 - typer declares options positionally
             )
         )
         api_url = f"http://{host}:{port}"
-        if not _wait_for(f"{api_url}/health", httpx, label="api"):
+        if not _wait_for(f"{api_url}/health", httpx, label="the API", child=children[-1]):
             _stop(children)
             raise typer.Exit(1)
         typer.echo("api        ready")
 
         if web:
-            web_dir = REPO_ROOT / "web"
-            # Resolved rather than named. On Windows npm is npm.cmd, which a bare
-            # "npm" does not find without a shell, and reaching for shell=True to
-            # paper over that is how an argument becomes a command.
-            npm = shutil.which("npm")
-            if not (web_dir / "node_modules").exists():
-                typer.secho(
-                    f"\ndashboard  not installed. Run 'npm install' in {web_dir} once, then "
-                    f"start this again. The API is up in the meantime.",
-                    fg=typer.colors.YELLOW,
-                )
-            elif npm is None:
-                typer.secho(
-                    "\ndashboard  npm is not on PATH, so it was not started. The API is up.",
-                    fg=typer.colors.YELLOW,
-                )
-            else:
-                typer.echo(f"dashboard  starting on http://localhost:{web_port}")
-                environment = {**os.environ, "SHORTLIST_API_URL": api_url}
-                children.append(
-                    subprocess.Popen(  # noqa: S603 - fixed argv, no shell
-                        [npm, "run", "dev", "--", "--port", str(web_port)],
-                        cwd=web_dir,
-                        env=environment,
-                    )
-                )
-                if _wait_for(f"http://localhost:{web_port}", httpx, label="dashboard"):
-                    typer.secho(
-                        f"\n  Open http://localhost:{web_port}\n", fg=typer.colors.CYAN, bold=True
-                    )
+            dashboard = _start_dashboard(web_port, api_url, httpx)
+            if dashboard is not None:
+                children.append(dashboard)
 
         typer.echo("Ctrl+C to stop everything.\n")
         while True:
             for child in children:
                 if child.poll() is not None:
+                    # Reported as "stopped", not "exited with code 0". npm
+                    # returns 0 even when the server underneath it failed to
+                    # start, so the number says nothing and printing it as if it
+                    # did sends you looking in the wrong place.
                     typer.secho(
-                        f"\na process exited with code {child.returncode}. Stopping the rest.",
+                        "\nOne of the services stopped, so the rest are being stopped too. "
+                        "Its own output is above.",
                         fg=typer.colors.RED,
                         err=True,
                     )
