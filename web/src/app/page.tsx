@@ -163,7 +163,12 @@ function PreparedRow({ item }: { item: PreparedSummary }) {
         >
           open form
         </a>
-        <SubmittedButton jobId={item.job_id} compact />
+        <SubmittedButton
+          jobId={item.job_id}
+          alreadySent={item.already_sent}
+          status={item.status}
+          compact
+        />
       </div>
     </div>
   );

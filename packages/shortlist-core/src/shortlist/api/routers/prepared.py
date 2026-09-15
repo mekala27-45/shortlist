@@ -27,7 +27,9 @@ from sqlmodel import col
 from shortlist.api.deps import get_session
 from shortlist.api.schemas import PreparedDetail, PreparedSummary
 from shortlist.db.models import JobPostingRow, PreparedApplicationRow
+from shortlist.schema.enums import ApplicationStatus
 from shortlist.settings import Settings, get_settings
+from shortlist.tracking.state import has_been_submitted
 
 router = APIRouter(prefix="/prepared", tags=["prepared"])
 
@@ -176,4 +178,6 @@ def _summary(prepared: PreparedApplicationRow, job: JobPostingRow) -> PreparedSu
         letter_needs_review=prepared.letter_needs_review,
         letter_review_note=str(letter.get("review_note") or ""),
         prepared_at=prepared.prepared_at,
+        status=job.status,
+        already_sent=has_been_submitted(ApplicationStatus(job.status)),
     )

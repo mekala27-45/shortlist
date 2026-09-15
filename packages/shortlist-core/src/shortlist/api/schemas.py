@@ -209,6 +209,13 @@ class PreparedSummary(BaseModel):
     letter_needs_review: bool
     letter_review_note: str
     prepared_at: datetime
+    # The Today list renders a "mark sent" control, and without these it had no
+    # way to know the answer was already recorded. The control then reset on
+    # every navigation and the user could not tell what he had already applied
+    # to, which is the one thing that list exists to tell him.
+    status: str
+    # Decided by the state machine, not by the browser, so the two cannot drift.
+    already_sent: bool
 
 
 class PreparedDetail(PreparedSummary):

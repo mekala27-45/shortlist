@@ -118,6 +118,44 @@ FUNNEL_ORDER: tuple[Status, ...] = (
 )
 
 
+def _reachable(start: Status, *, blocked: frozenset[Status] = frozenset()) -> frozenset[Status]:
+    """Every status you can walk to from ``start``, never entering ``blocked``."""
+    seen: set[Status] = set()
+    stack = [start]
+    while stack:
+        node = stack.pop()
+        if node in seen or node in blocked:
+            continue
+        seen.add(node)
+        stack.extend(TRANSITIONS.get(node, frozenset()))
+    return frozenset(seen)
+
+
+# Statuses you cannot be in unless an application actually went out.
+#
+# Computed from TRANSITIONS rather than typed out, because a hand written list
+# in one place and a state machine in another drift apart, and the direction
+# they drift is always "the UI says you have not applied to something you
+# applied to".
+#
+# Reachability from SUBMITTED alone is not the answer: WITHDRAWN and CLOSED are
+# also reachable straight from DISCOVERED, so a posting that closed before he
+# ever applied would count as applied. Subtracting the states reachable without
+# passing through SUBMITTED removes exactly those.
+REQUIRES_SUBMISSION: frozenset[Status] = _reachable(Status.SUBMITTED) - _reachable(
+    Status.DISCOVERED, blocked=frozenset({Status.SUBMITTED})
+)
+
+
+def has_been_submitted(status: Status) -> bool:
+    """Whether this application has gone to the employer.
+
+    What the dashboard shows instead of an unpressed button. Rejected and
+    ghosted count: both mean it was sent.
+    """
+    return status in REQUIRES_SUBMISSION
+
+
 class InvalidTransitionError(ValueError):
     """A move the table does not allow.
 

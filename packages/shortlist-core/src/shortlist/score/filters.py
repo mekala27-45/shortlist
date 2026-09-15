@@ -147,6 +147,17 @@ def _evaluate(  # noqa: PLR0911, PLR0912
             if posting.is_agency_repost:
                 return verdict(f"{posting.company_raw} is on the agency list")
 
+        case "salary_below_floor":
+            floor = rule.params.get("minimum_annual")
+            if isinstance(floor, int | float) and posting.salary is not None:
+                low, high = posting.salary.annualized()
+                # The top of the band is what is judged, not the bottom. A range
+                # of 80k to 130k is a job worth having and its floor is only the
+                # number they open at.
+                top = high if high is not None else low
+                if top is not None and top < floor:
+                    return verdict(f"tops out at {top:,.0f}, below {floor:,.0f}")
+
         case "non_target_role":
             if posting.title_normalized == "non_target":
                 return verdict(f"{posting.title!r} is not an engineering role")

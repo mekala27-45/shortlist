@@ -256,6 +256,9 @@ export interface PreparedSummary {
   letter_needs_review: boolean;
   letter_review_note: string;
   prepared_at: string;
+  status: ApplicationStatus;
+  /** Decided by the Python state machine, never by a list kept in this file. */
+  already_sent: boolean;
 }
 
 export interface PreparedDetail extends PreparedSummary {

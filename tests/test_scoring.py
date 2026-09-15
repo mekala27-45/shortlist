@@ -422,3 +422,58 @@ def test_hashed_encoder_is_deterministic_and_normalized() -> None:
     assert abs(sum(x * x for x in first) - 1.0) < 1e-9
     assert cosine(first, encoder.encode("sales quota territory enterprise")) < 0.35
     assert encoder.encode("") == [0.0] * 384
+
+
+# --- the salary floor -----------------------------------------------------
+
+
+def _salaried(minimum: float | None, maximum: float | None) -> JobPosting:
+    """A posting carrying a published annual compensation band."""
+    from shortlist.schema.canonical import Salary
+    from shortlist.schema.enums import SalaryPeriod
+
+    posting = _posting()
+    posting.salary = Salary(
+        minimum=minimum, maximum=maximum, currency="USD", period=SalaryPeriod.YEAR
+    )
+    return posting
+
+
+@pytest.mark.parametrize(
+    ("low", "high", "rejected"),
+    [
+        (60_000, 80_000, True),
+        (70_000, 89_999, True),
+        (80_000, 130_000, False),
+        (150_000, 200_000, False),
+        (95_000, None, False),
+        (85_000, None, True),
+    ],
+    ids=["well under", "just under", "straddles", "well over", "open ended ok", "open ended low"],
+)
+def test_the_salary_floor_judges_the_top_of_the_band(
+    low: float | None, high: float | None, rejected: bool, scoring_parts: dict[str, Any]
+) -> None:
+    """A range that starts low and ends well is a job worth having.
+
+    Judging the bottom would throw out 80k to 130k roles, which is a large part
+    of the market he is actually in, because the opening number is a negotiating
+    position rather than the offer.
+    """
+    outcome = apply_filters(_salaried(low, high), scoring_parts["filters"], now=NOW)
+    hit = outcome.rejected_by is not None and outcome.rejected_by.rule == "salary_below_floor"
+    assert hit is rejected
+
+
+def test_a_posting_with_no_salary_is_never_rejected_for_it(
+    scoring_parts: dict[str, Any],
+) -> None:
+    """Most postings publish nothing, and silence is not a low number.
+
+    Rejecting the silent ones would remove most of the market, which is the
+    opposite of what a floor is for.
+    """
+    posting = _posting()
+    assert posting.salary is None or not posting.salary.is_posted
+    outcome = apply_filters(posting, scoring_parts["filters"], now=NOW)
+    assert outcome.rejected_by is None or outcome.rejected_by.rule != "salary_below_floor"
