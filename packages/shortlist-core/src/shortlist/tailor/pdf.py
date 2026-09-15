@@ -27,7 +27,7 @@ import shutil
 import subprocess
 import tempfile
 from dataclasses import dataclass, field
-from pathlib import Path
+from pathlib import Path, PurePath
 
 import pdfplumber
 
@@ -112,6 +112,20 @@ def find_soffice() -> str | None:
     return None
 
 
+def profile_url(directory: PurePath) -> str:
+    """The private profile as a URL LibreOffice will parse on either platform.
+
+    Not an f-string. On Windows a temp directory is C:\\Users\\... and
+    "file://" prepended to that leaves the drive letter and the whole path in
+    the URL's host field, where LibreOffice cannot use it. It then fails to
+    create the profile and exits non-zero partway through the conversion,
+    reporting whatever it could not write rather than the actual cause, which
+    is a long way from the mistake. as_uri() gives file:///C:/Users/... on
+    Windows and file:///tmp/... on POSIX.
+    """
+    return directory.as_uri()
+
+
 def convert_to_pdf(
     docx_path: Path, out_dir: Path, *, timeout: int = CONVERT_TIMEOUT_SECONDS
 ) -> Path:
@@ -125,9 +139,12 @@ def convert_to_pdf(
     soffice = find_soffice()
     if soffice is None:
         msg = (
-            "LibreOffice was not found on PATH. Install it, or run with "
-            "--skip-pdf to produce the DOCX only. PDF is what most application "
-            "forms want, so skipping it is a fallback, not a mode."
+            "LibreOffice was not found on PATH. Install it and put the soffice "
+            "binary on PATH; on Windows that directory is usually "
+            r"C:\Program Files\LibreOffice\program"
+            ". There is no DOCX-only mode: the readback that proves the resume "
+            "invented nothing reads the rendered PDF, so a run without it would "
+            "skip that check."
         )
         raise PdfConversionError(msg)
 
@@ -136,10 +153,12 @@ def convert_to_pdf(
     if expected.exists():
         expected.unlink()
 
-    with tempfile.TemporaryDirectory(prefix="shortlist-soffice-") as profile:
+    with tempfile.TemporaryDirectory(
+        prefix="shortlist-soffice-", ignore_cleanup_errors=True
+    ) as profile:
         command = [
             soffice,
-            f"-env:UserInstallation=file://{profile}",
+            f"-env:UserInstallation={profile_url(Path(profile))}",
             "--headless",
             "--norestore",
             "--convert-to",

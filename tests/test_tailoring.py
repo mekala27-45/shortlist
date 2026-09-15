@@ -16,8 +16,9 @@ from __future__ import annotations
 
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
-from pathlib import Path
+from pathlib import Path, PurePath, PurePosixPath, PureWindowsPath
 from typing import Any
+from urllib.parse import urlparse
 
 import pytest
 import yaml
@@ -50,6 +51,7 @@ from shortlist.tailor.pdf import (
     convert_to_pdf,
     find_soffice,
     invented_sentences,
+    profile_url,
     read_pdf,
     reflow,
     stream_mismatch,
@@ -645,3 +647,29 @@ def test_coverage_counts_a_canonical_id_the_way_the_scorer_does(
     result = coverage(text, Requirements(required_skills=["pytorch", "robotics"]), vocabulary)
     assert "pytorch" in result.required_matched
     assert "robotics" in result.required_missing
+
+
+@pytest.mark.parametrize(
+    "directory",
+    [
+        PureWindowsPath(r"C:\Users\mekal\AppData\Local\Temp\shortlist-soffice-ab12"),
+        PurePosixPath("/var/folders/t9/shortlist-soffice-ab12"),
+    ],
+    ids=["windows", "posix"],
+)
+def test_the_soffice_profile_goes_over_as_a_parseable_file_url(directory: PurePath) -> None:
+    """Both path flavours, because the suite runs on one and the user is on the other.
+
+    The conversion originally built this argument as "file://" plus the path.
+    That is correct by accident on POSIX, where the path already starts with a
+    slash, and wrong on Windows, where the drive letter and the rest land in the
+    URL's host field. LibreOffice then could not create its private profile and
+    exited 1 complaining about a PNG it failed to write, which named neither the
+    profile nor the URL. Parametrising on PureWindowsPath is what lets a Linux
+    test run catch that.
+    """
+    parsed = urlparse(profile_url(directory))
+    assert parsed.scheme == "file"
+    assert parsed.netloc == "", f"the path leaked into the host field: {parsed}"
+    assert parsed.path.startswith("/"), f"not an absolute file URL: {parsed.path}"
+    assert parsed.path.endswith("shortlist-soffice-ab12")
