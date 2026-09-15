@@ -18,6 +18,8 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
+from collections.abc import Callable, Coroutine
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -25,6 +27,10 @@ import typer
 
 from shortlist.logging_setup import configure_logging
 from shortlist.settings import get_settings
+
+# One connection to a container on the same machine. Long enough for a cold
+# start, short enough that a wrong host does not look like a hang.
+DB_CONNECT_TIMEOUT_SECONDS = 10.0
 
 app = typer.Typer(
     add_completion=False,
@@ -37,6 +43,86 @@ def _boot() -> Any:
     settings = get_settings()
     configure_logging(level=settings.log_level, json_output=settings.log_json)
     return settings
+
+
+# Strips the credentials out of a SQLAlchemy URL before it is printed.
+_CREDENTIALS = re.compile(r"//[^/@]*@")
+
+_DB_DOWN = """
+The database at {url} is not accepting connections.
+
+The container is probably still starting, or not running at all. This starts it
+and waits until it is actually ready, which plain 'up -d' does not:
+
+    docker compose up -d --wait db
+"""
+
+_DB_EMPTY = """
+The database is running but has no tables in it, so the migrations have not been
+applied to this volume yet:
+
+    uv run alembic upgrade head
+"""
+
+
+def _safe_url(url: str) -> str:
+    return _CREDENTIALS.sub("//", url)
+
+
+class _DatabaseUnavailableError(RuntimeError):
+    """The database did not answer before the command started."""
+
+
+async def _require_database(settings: Any) -> None:
+    """Open one connection before the command runs, and fail plainly if it fails.
+
+    Checking up front rather than interpreting an exception afterwards is the
+    only reliable way to tell a dead database from anything else the command
+    touches. asyncpg reports a refused connection as a plain OSError that
+    SQLAlchemy never wraps, and its message names the resolved address on Linux
+    and, on Windows, nothing at all: "[WinError 1225] The remote computer
+    refused the network connection". There is nothing in there to match on, so
+    matching on it was never going to work.
+    """
+    from sqlalchemy import text as sql_text
+
+    from shortlist.db.session import get_engine
+
+    engine = get_engine(settings)
+    try:
+        async with asyncio.timeout(DB_CONNECT_TIMEOUT_SECONDS), engine.connect() as connection:
+            await connection.execute(sql_text("SELECT 1"))
+    except Exception as exc:
+        raise _DatabaseUnavailableError(str(exc)) from exc
+
+
+def _run(main: Callable[[], Coroutine[Any, Any, None]], settings: Any) -> None:
+    """Run a command, and turn the two database failures a person actually hits
+    into a few lines each instead of two hundred.
+
+    Both are constant on a laptop: the container is not up yet, or a fresh
+    volume has no tables. Everything else re-raises untouched, because a
+    traceback for a real bug is information and swallowing it would be worse
+    than the noise.
+    """
+    from sqlalchemy.exc import ProgrammingError
+
+    def _fail(message: str, exc: BaseException) -> None:
+        typer.secho(message, fg=typer.colors.RED, err=True)
+        raise typer.Exit(1) from exc
+
+    async def guarded() -> None:
+        await _require_database(settings)
+        await main()
+
+    try:
+        asyncio.run(guarded())
+    except _DatabaseUnavailableError as exc:
+        _fail(_DB_DOWN.format(url=_safe_url(settings.database_url)), exc)
+    except ProgrammingError as exc:
+        if "does not exist" not in str(exc):
+            raise
+        _fail(_DB_EMPTY, exc)
 
 
 @app.command()
@@ -55,7 +141,7 @@ def seed() -> None:
         typer.echo(f"{len(companies)} companies in the seed file, {written} added to the watchlist")
         await dispose_engine(settings)
 
-    asyncio.run(run())
+    _run(run, settings)
 
 
 @app.command(name="resolve-ats")
@@ -135,7 +221,7 @@ def resolve_ats(
             typer.echo(f"  inconclusive: {item.company_raw}")
         await dispose_engine(settings)
 
-    asyncio.run(run())
+    _run(run, settings)
 
 
 @app.command()
@@ -181,7 +267,7 @@ def ingest(
             typer.echo(f"\nwrote {json_report}")
         await dispose_engine(settings)
 
-    asyncio.run(run())
+    _run(run, settings)
 
 
 @app.command()
@@ -236,7 +322,7 @@ def report(limit: Annotated[int, typer.Option(help="How many runs to show")] = 5
                     )
         await dispose_engine(settings)
 
-    asyncio.run(run())
+    _run(run, settings)
 
 
 @app.command()
@@ -295,7 +381,7 @@ def prepare(
             typer.echo(f"report written to {json_report}")
         await dispose_engine(settings)
 
-    asyncio.run(run())
+    _run(run, settings)
 
 
 @app.command()
@@ -344,7 +430,7 @@ def fill(
             typer.echo(f"report written to {json_report}")
         await dispose_engine(settings)
 
-    asyncio.run(run())
+    _run(run, settings)
 
 
 @app.command()
@@ -403,7 +489,7 @@ def track(
             json_report.write_text(json.dumps(report_data.as_dict(), indent=2), encoding="utf-8")
         await dispose_engine(settings)
 
-    asyncio.run(run())
+    _run(run, settings)
 
 
 @app.command()
@@ -432,7 +518,7 @@ def digest(
         typer.echo(f"written to {markdown_path} and {json_path}")
         await dispose_engine(settings)
 
-    asyncio.run(run())
+    _run(run, settings)
 
 
 @app.command(name="check-profile")
@@ -572,7 +658,7 @@ def record_fixtures(
         typer.echo(f"recorded {len(response.text)} bytes from {url}")
         typer.echo(f"wrote {destination}")
 
-    asyncio.run(run())
+    _run(run, settings)
 
 
 @app.command()

@@ -179,7 +179,7 @@ git clone <this repo> && cd shortlist
 uv sync --extra browser       # the browser is an extra: the cron does not need one
 cp .env.example .env          # then fill it in
 
-docker compose up -d db       # or point SHORTLIST_DATABASE_URL at your own
+docker compose up -d --wait db   # --wait matters: plain up -d returns before Postgres accepts connections
 uv run alembic upgrade head
 
 uv run shortlist seed         # config/companies.yaml into the watchlist
