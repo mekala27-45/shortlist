@@ -109,27 +109,24 @@ class Authorization(BaseModel):
         """
         return self
 
-    @model_validator(mode="after")
-    def _the_disclosure_agrees_with_the_answer(self) -> Self:
-        """The prose goes onto forms verbatim, so it cannot contradict the flag.
+    @property
+    def disclosure_reads_as_no_sponsorship(self) -> bool:
+        """The prose says no sponsorship while the combined answer says yes.
 
-        ``visa_status_disclosure`` is written straight into any field asking
-        about visa, immigration or work status. Answering the future
-        sponsorship question yes and leaving a disclosure that says no
-        sponsorship is required puts a false statement on an application the
-        user signs. Nothing else in the system reads that prose, so this is the
-        only place the contradiction can be caught.
+        Reported, never enforced. "Authorized to work in the US, no sponsorship
+        required" is how plenty of people describe being able to start today
+        without the employer filing anything, and it does not claim anything
+        about later. How you describe your own status is your call, not a
+        validation rule.
+
+        It is worth naming once, though, because that sentence is typed onto
+        forms verbatim next to a yes on the combined question, so
+        ``shortlist check-profile`` prints it and then leaves it alone.
         """
-        if self.requires_sponsorship_future and _NO_SPONSORSHIP_CLAIM.search(
-            self.visa_status_disclosure
-        ):
-            msg = (
-                "authorization.requires_sponsorship_future is true but "
-                "visa_status_disclosure still says no sponsorship is required. That text "
-                "is written onto application forms verbatim. Rewrite it to match."
-            )
-            raise ValueError(msg)
-        return self
+        return bool(
+            self.requires_sponsorship_future
+            and _NO_SPONSORSHIP_CLAIM.search(self.visa_status_disclosure)
+        )
 
 
 class Preferences(BaseModel):

@@ -476,6 +476,12 @@ def check_profile() -> None:
             typer.echo(f"    {name}")
     else:
         typer.echo("  nothing missing")
+    if profile.authorization.disclosure_reads_as_no_sponsorship:
+        typer.echo(
+            "  note: requires_sponsorship_future is yes and visa_status_disclosure reads as "
+            "no sponsorship needed. That sentence is typed onto forms verbatim. Printed so "
+            "the pairing is deliberate rather than left over from the template."
+        )
 
     overrides = load_eeo_overrides(settings.eeo_override_path)
     typer.echo(

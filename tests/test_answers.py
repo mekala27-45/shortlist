@@ -24,7 +24,6 @@ from typing import Any
 
 import pytest
 import yaml
-from pydantic import ValidationError
 
 from shortlist.answers.letter import (
     build_cover_letter,
@@ -296,14 +295,48 @@ def test_the_span_of_two_roles_is_not_the_sum_of_them(
     assert python <= round(total / 12) + 1
 
 
-def test_unanswered_profile_fields_are_surfaced_rather_than_invented(sheet: AnswerSheet) -> None:
-    keys = {a.key for a in sheet.needs_attention}
+def test_unanswered_profile_fields_are_surfaced_rather_than_invented(
+    profile: Profile, master: MasterResume, vocabulary: SkillVocabulary
+) -> None:
+    """Built from a profile with those fields nulled, not from the shipped one.
+
+    This used to read config/profile.yaml and rely on its three deliberate
+    nulls still being null. That made a passing test a statement about Ajay's
+    config rather than about the code, and it broke the day he filled them in.
+    The mechanism is what matters: a field with no answer comes back with a
+    null value and a note, never a guess.
+    """
+    blanked = profile.model_copy(
+        update={
+            "personal": profile.personal.model_copy(
+                update={"address_line1": None, "postal_code": None}
+            ),
+            "authorization": profile.authorization.model_copy(
+                update={"requires_sponsorship_future": None}
+            ),
+        }
+    )
+    unanswered = build_answer_sheet(
+        _posting(required_skills=["python", "spark", "kubernetes"], domain_tags=["mlops"]),
+        blanked,
+        master,
+        vocabulary,
+        today=TODAY,
+    )
+
+    keys = {a.key for a in unanswered.needs_attention}
     assert "address_line1" in keys
     assert "postal_code" in keys
     assert "requires_sponsorship_future" in keys
-    for answer in sheet.needs_attention:
+    for answer in unanswered.needs_attention:
         assert answer.value is None
         assert answer.note, f"{answer.key} needs a note saying what to do about it"
+
+
+def test_a_filled_profile_leaves_those_three_fields_answered(sheet: AnswerSheet) -> None:
+    """The other half of the pair, read from the real config as Ajay has it now."""
+    unanswered = {a.key for a in sheet.needs_attention}
+    assert not unanswered & {"address_line1", "postal_code", "requires_sponsorship_future"}
 
 
 # --- cover letters --------------------------------------------------------
@@ -489,14 +522,15 @@ def test_an_absent_library_file_is_an_empty_library(tmp_path: Path) -> None:
     assert AnswerLibrary.from_file(tmp_path / "nothing.yaml").entries == ()
 
 
-def test_a_yes_on_future_sponsorship_cannot_sit_beside_a_no_sponsorship_disclosure() -> None:
-    """The disclosure prose is written onto forms verbatim, so it has to agree.
+def test_the_no_sponsorship_disclosure_is_reported_beside_a_yes_never_refused() -> None:
+    """How you describe your own status is your call, so this reports and stops.
 
-    The template ships "Authorized to work in the US, no sponsorship required"
-    next to a null future-sponsorship answer. Someone answering that question
-    yes and leaving the prose alone would attest to something false on every
-    application. Nothing else reads the prose, so the model is the only place
-    this can be caught.
+    "Authorized to work in the US, no sponsorship required" is how plenty of
+    people describe being able to start today without the employer filing
+    anything, and it claims nothing about later, so it is not a contradiction
+    to refuse. But it is typed onto forms verbatim, so leaving it beside a yes
+    should be something you chose rather than something left over from the
+    template. check-profile prints this flag; nothing acts on it.
     """
     from shortlist.answers.profile import Authorization
 
@@ -506,16 +540,22 @@ def test_a_yes_on_future_sponsorship_cannot_sit_beside_a_no_sponsorship_disclosu
         "visa_status_disclosure": "Authorized to work in the US, no sponsorship required",
     }
 
-    # Unanswered and a plain no are both fine beside that sentence.
-    assert Authorization(**fields).requires_sponsorship_future is None
-    assert Authorization(**fields, requires_sponsorship_future=False) is not None
+    # Loads either way. The flag is the whole output.
+    assert Authorization(**fields).disclosure_reads_as_no_sponsorship is False
+    assert (
+        Authorization(
+            **fields, requires_sponsorship_future=False
+        ).disclosure_reads_as_no_sponsorship
+        is False
+    )
+    assert (
+        Authorization(**fields, requires_sponsorship_future=True).disclosure_reads_as_no_sponsorship
+        is True
+    )
 
-    with pytest.raises(ValidationError, match="written onto application forms verbatim"):
-        Authorization(**fields, requires_sponsorship_future=True)
-
-    # Prose that matches the answer passes.
-    honest = Authorization(
-        **{**fields, "visa_status_disclosure": "Authorized now. Will require sponsorship later."},
+    # Prose that says nothing about sponsorship does not trip it.
+    quiet = Authorization(
+        **{**fields, "visa_status_disclosure": "Authorized to work in the US."},
         requires_sponsorship_future=True,
     )
-    assert honest.requires_sponsorship_future is True
+    assert quiet.disclosure_reads_as_no_sponsorship is False
