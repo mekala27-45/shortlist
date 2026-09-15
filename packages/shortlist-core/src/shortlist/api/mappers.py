@@ -14,6 +14,7 @@ from shortlist.api.schemas import (
 )
 from shortlist.db.models import AdapterRunRow, IngestionRunRow, JobPostingRow, PostingSightingRow
 from shortlist.db.repository import row_to_posting
+from shortlist.tracking.state import has_been_submitted
 
 
 def to_summary(row: JobPostingRow, sightings: list[PostingSightingRow] | None = None) -> JobSummary:
@@ -21,6 +22,7 @@ def to_summary(row: JobPostingRow, sightings: list[PostingSightingRow] | None = 
     score = posting.score
     return JobSummary(
         id=posting.id,
+        already_sent=has_been_submitted(posting.status),
         company=posting.company_raw,
         company_domain=posting.company_domain,
         title=posting.title,

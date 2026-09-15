@@ -76,7 +76,7 @@ Two class attributes decide this, and getting them wrong is the most expensive
 mistake available here.
 
 ```python
-enumerates_full_listing = True   # default
+enumerates_full_listing = True  # default
 ```
 
 True for an ATS board or an aggregator feed: what it does not return this run is

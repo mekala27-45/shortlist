@@ -408,14 +408,24 @@ def test_a_letter_names_technologies_rather_than_domains(master: MasterResume) -
 # --- the approved answer library -----------------------------------------
 
 
-def test_the_library_ships_with_questions_and_no_answers() -> None:
-    """Deliberate. A generated paragraph about why he wants a job is the one
-    thing in this system that would be obvious to the reader and wrong."""
+def test_every_library_entry_carries_the_question_it_answers() -> None:
+    """The structural check, which is the part that is about the code.
+
+    This used to also assert that every entry was unanswered, which made a
+    passing test a statement about Ajay's config rather than about anything the
+    library does, and it went red the day he wrote his answers. That is the
+    third test in this repository to fail for that reason. A test that reads a
+    personal config file should assert the shape of it and nothing about the
+    choices in it.
+    """
     library = load_library(CONFIG / "approved_answers.yaml")
     assert library.entries
-    assert len(library.unanswered) == len(library.entries)
     for entry in library.entries:
-        assert entry.question_shapes
+        assert entry.question_shapes, f"{entry.id} has no phrasing to match against"
+        # An approved entry must have something to reuse; an unapproved one is
+        # never reused whether it has text or not, which the next test proves.
+        if entry.approved:
+            assert entry.answer, f"{entry.id} is approved with nothing in it"
 
 
 def test_an_unapproved_answer_is_never_reused(tmp_path: Path) -> None:

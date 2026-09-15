@@ -113,17 +113,22 @@ rules:
     enabled: true
     reason: "posted by a staffing agency rather than the employer"
 
-  # Only fires when the employer published a number. Most postings do not, and
-  # rejecting the silent ones would throw away most of the market, so an unposted
-  # salary is never a reason to reject. The top of the band is what is judged,
-  # not the bottom: a 80k to 130k range is a job worth having.
+  # OFF by design, 15 Sep 2026. Ajay wants every role that matches his resume in
+  # front of him regardless of what it pays, ranked, and will judge the money
+  # himself. Set enabled: true to bring the floor back; nothing else has to
+  # change.
   #
-  # This is a floor, not a target. compensation.acceptable_range in profile.yaml
-  # is what gets told to employers; this is only the line below which a posting
-  # is not worth reading.
+  # If it is switched on: it only fires when the employer published a number,
+  # because most postings publish nothing and treating silence as a low number
+  # would delete most of the market. It judges the top of the band and not the
+  # bottom, because 80k to 130k is a job worth having and the opening figure is
+  # a negotiating position.
+  #
+  # It is a floor, not a target. compensation.acceptable_range in profile.yaml
+  # is what gets told to employers and is unaffected by this either way.
   - id: salary_below_floor
     action: reject
-    enabled: true
+    enabled: false
     minimum_annual: 90000
     reason: "the posted salary tops out below the floor"
 

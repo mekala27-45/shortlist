@@ -425,6 +425,22 @@ def test_hashed_encoder_is_deterministic_and_normalized() -> None:
 
 
 # --- the salary floor -----------------------------------------------------
+#
+# The rule ships disabled: Ajay wants every matching role in front of him and
+# will judge the money himself. So these build their own config with it on,
+# rather than leaning on the shipped file, which would make them a statement
+# about his current preference instead of about the rule.
+
+
+@pytest.fixture
+def floor_enabled(tmp_path: Path) -> Any:
+    source = yaml.safe_load((CONFIG / "filters.yaml").read_text(encoding="utf-8"))
+    for rule in source["rules"]:
+        if rule["id"] == "salary_below_floor":
+            rule["enabled"] = True
+    path = tmp_path / "filters.yaml"
+    path.write_text(yaml.safe_dump(source), encoding="utf-8")
+    return load_filter_config(path)
 
 
 def _salaried(minimum: float | None, maximum: float | None) -> JobPosting:
@@ -437,6 +453,17 @@ def _salaried(minimum: float | None, maximum: float | None) -> JobPosting:
         minimum=minimum, maximum=maximum, currency="USD", period=SalaryPeriod.YEAR
     )
     return posting
+
+
+def test_the_salary_floor_ships_switched_off() -> None:
+    """Deliberate, and the reason is in the config file beside it.
+
+    Asserted so that turning it on is a decision somebody makes rather than
+    something that happens to a config file in passing.
+    """
+    config = load_filter_config(CONFIG / "filters.yaml")
+    rule = next(r for r in config.rules if r.id == "salary_below_floor")
+    assert rule.enabled is False
 
 
 @pytest.mark.parametrize(
@@ -452,7 +479,7 @@ def _salaried(minimum: float | None, maximum: float | None) -> JobPosting:
     ids=["well under", "just under", "straddles", "well over", "open ended ok", "open ended low"],
 )
 def test_the_salary_floor_judges_the_top_of_the_band(
-    low: float | None, high: float | None, rejected: bool, scoring_parts: dict[str, Any]
+    low: float | None, high: float | None, rejected: bool, floor_enabled: Any
 ) -> None:
     """A range that starts low and ends well is a job worth having.
 
@@ -460,14 +487,12 @@ def test_the_salary_floor_judges_the_top_of_the_band(
     of the market he is actually in, because the opening number is a negotiating
     position rather than the offer.
     """
-    outcome = apply_filters(_salaried(low, high), scoring_parts["filters"], now=NOW)
+    outcome = apply_filters(_salaried(low, high), floor_enabled, now=NOW)
     hit = outcome.rejected_by is not None and outcome.rejected_by.rule == "salary_below_floor"
     assert hit is rejected
 
 
-def test_a_posting_with_no_salary_is_never_rejected_for_it(
-    scoring_parts: dict[str, Any],
-) -> None:
+def test_a_posting_with_no_salary_is_never_rejected_for_it(floor_enabled: Any) -> None:
     """Most postings publish nothing, and silence is not a low number.
 
     Rejecting the silent ones would remove most of the market, which is the
@@ -475,5 +500,5 @@ def test_a_posting_with_no_salary_is_never_rejected_for_it(
     """
     posting = _posting()
     assert posting.salary is None or not posting.salary.is_posted
-    outcome = apply_filters(posting, scoring_parts["filters"], now=NOW)
+    outcome = apply_filters(posting, floor_enabled, now=NOW)
     assert outcome.rejected_by is None or outcome.rejected_by.rule != "salary_below_floor"

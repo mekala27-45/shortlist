@@ -75,6 +75,10 @@ class JobSummary(BaseModel):
     is_agency_repost: bool = False
     flags: list[str] = Field(default_factory=list)
     extraction_method: str | None = None
+    # Decided by the state machine, never by a list of status names kept in
+    # the browser, so every list that offers a "mark sent" control agrees
+    # with it and with every other list.
+    already_sent: bool = False
 
 
 class RequirementsOut(BaseModel):

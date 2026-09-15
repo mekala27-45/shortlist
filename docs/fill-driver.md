@@ -10,8 +10,8 @@ through one function:
 
 ```python
 async def safe_click(locator, *, what="control"):
-    control = await describe(locator)      # read every attribute the guard needs
-    assert_not_submit(control, ...)        # refuse, or fall through
+    control = await describe(locator)  # read every attribute the guard needs
+    assert_not_submit(control, ...)  # refuse, or fall through
     await locator.click()
 ```
 

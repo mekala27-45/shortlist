@@ -57,6 +57,8 @@ export interface JobSummary {
   is_agency_repost: boolean;
   flags: string[];
   extraction_method: string | null;
+  /** Decided by the Python state machine, never by a list kept in this file. */
+  already_sent: boolean;
 }
 
 export interface ScoreComponent {
