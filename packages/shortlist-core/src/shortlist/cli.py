@@ -201,12 +201,19 @@ def _refuse_busy_port(host: str, port: int, *, label: str, flag: str) -> None:
     """
     if not _port_in_use(host, port):
         return
+    # netstat rather than Get-NetTCPConnection. The cmdlet is cleaner to read and
+    # it misses things: it returned nothing for a Next.js server that had the
+    # port, because next binds [::]:3000 and the state filter did not match.
+    # netstat shows every socket on the port whatever its family or state, and it
+    # exists on every Windows since forever.
     typer.secho(
         f"\nSomething is already listening on port {port}, so {label} was not started.\n\n"
-        f"Usually that is {label} left running in another window. Close that window, or\n"
-        f"find and stop it:\n\n"
-        f"    Get-Process -Id (Get-NetTCPConnection -LocalPort {port} -State Listen).OwningProcess\n\n"
-        f"Then run this again. To use a different port instead: {flag} {port + 1}",
+        f"Usually that is {label} left running in another window. Closing that window is the\n"
+        f"simplest fix. Otherwise find the process id:\n\n"
+        f"    netstat -ano | findstr :{port}\n\n"
+        f"The number in the last column is the process id. Stop it with:\n\n"
+        f"    Stop-Process -Id <that number>\n\n"
+        f"Then run this again. To leave it alone and use another port: {flag} {port + 1}",
         fg=typer.colors.RED,
         err=True,
     )
