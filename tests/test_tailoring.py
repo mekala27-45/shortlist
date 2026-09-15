@@ -14,11 +14,13 @@ tempted to loosen the assertion rather than delete the feature.
 
 from __future__ import annotations
 
+import subprocess
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path, PurePath, PurePosixPath, PureWindowsPath
 from typing import Any
 from urllib.parse import urlparse
+from urllib.request import url2pathname
 
 import pytest
 import yaml
@@ -46,6 +48,7 @@ from shortlist.schema.canonical import JobPosting
 from shortlist.schema.enums import SourceTier
 from shortlist.schema.raw import RawPosting
 from shortlist.settings import Settings
+from shortlist.tailor import pdf as pdf_module
 from shortlist.tailor.master import MasterResume, load_master_resume
 from shortlist.tailor.pdf import (
     convert_to_pdf,
@@ -673,3 +676,36 @@ def test_the_soffice_profile_goes_over_as_a_parseable_file_url(directory: PurePa
     assert parsed.netloc == "", f"the path leaked into the host field: {parsed}"
     assert parsed.path.startswith("/"), f"not an absolute file URL: {parsed.path}"
     assert parsed.path.endswith("shortlist-soffice-ab12")
+
+
+def test_soffice_is_handed_a_profile_directory_that_does_not_exist_yet(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """LibreOffice makes its own profile, and will not adopt an empty directory.
+
+    A bare TemporaryDirectory hands over a directory that already exists and
+    holds nothing. LibreOffice reads that as a broken installation: on Windows
+    it refuses to start and reports its own bootstrap.ini as corrupt, in a
+    dialog box that --headless never runs far enough to suppress, so the
+    conversion hangs on a modal window nobody is watching. POSIX tolerates it,
+    which is why this is asserted rather than left to a platform run.
+    """
+    seen: dict[str, bool] = {}
+    docx = tmp_path / "Ajay_Mekala_AI_ML_Engineer.docx"
+    docx.write_bytes(b"a stand-in; the conversion itself is faked")
+    out_dir = tmp_path / "out"
+
+    def fake_run(command: list[str], **_: object) -> subprocess.CompletedProcess[str]:
+        argument = next(a for a in command if a.startswith("-env:UserInstallation="))
+        url = argument.split("=", 1)[1]
+        seen["existed"] = Path(url2pathname(urlparse(url).path)).exists()
+        out_dir.mkdir(parents=True, exist_ok=True)
+        (out_dir / f"{docx.stem}.pdf").write_bytes(b"%PDF-1.7\n")
+        return subprocess.CompletedProcess(command, 0, "", "")
+
+    monkeypatch.setattr(pdf_module, "find_soffice", lambda: "/usr/bin/soffice")
+    monkeypatch.setattr(pdf_module.subprocess, "run", fake_run)
+
+    convert_to_pdf(docx, out_dir)
+
+    assert seen["existed"] is False, "LibreOffice was handed a directory that already existed"

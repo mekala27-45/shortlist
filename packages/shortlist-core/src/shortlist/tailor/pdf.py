@@ -155,10 +155,19 @@ def convert_to_pdf(
 
     with tempfile.TemporaryDirectory(
         prefix="shortlist-soffice-", ignore_cleanup_errors=True
-    ) as profile:
+    ) as parent:
+        # The profile is a path inside the temp directory, not the temp
+        # directory itself, because LibreOffice wants to create it. Handed one
+        # that already exists and holds no profile, it reads that as a broken
+        # installation: on Windows it refuses to start and reports its own
+        # bootstrap.ini as corrupt, in a dialog box that --headless never runs
+        # far enough to suppress, so the conversion hangs on a modal window
+        # nobody is watching. On POSIX it tolerates the existing directory,
+        # which is why a suite that runs there does not notice.
+        profile = Path(parent) / "profile"
         command = [
             soffice,
-            f"-env:UserInstallation={profile_url(Path(profile))}",
+            f"-env:UserInstallation={profile_url(profile)}",
             "--headless",
             "--norestore",
             "--convert-to",
