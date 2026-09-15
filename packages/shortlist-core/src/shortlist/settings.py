@@ -203,7 +203,17 @@ class Settings(BaseSettings):
 
     @property
     def extraction_is_llm_backed(self) -> bool:
-        return self.anthropic_api_key is not None
+        """An empty key is no key.
+
+        .env.example ships the variable declared with an empty value, which is
+        the right way to document it, so copying the file to .env yields
+        SecretStr("") rather than None. Reading that as configured builds the
+        Anthropic extractor, which then fails authentication on every posting
+        and leaves requirements empty, instead of falling back to the
+        vocabulary extractor that needs no key and no money.
+        """
+        key = self.anthropic_api_key
+        return key is not None and bool(key.get_secret_value().strip())
 
     @property
     def eeo_override_path(self) -> Path:

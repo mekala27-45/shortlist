@@ -66,6 +66,20 @@ def test_extraction_backend_is_derived_from_whether_a_key_exists() -> None:
     assert Settings(anthropic_api_key="sk-x").extraction_is_llm_backed is True
 
 
+@pytest.mark.parametrize("blank", ["", "   ", "\n", "\t "], ids=["empty", "spaces", "nl", "tab"])
+def test_a_blank_key_counts_as_no_key(blank: str) -> None:
+    """.env.example declares the variable with an empty value, as it should.
+
+    Copying that file to .env therefore yields SecretStr("") rather than None.
+    Reading it as configured builds the Anthropic extractor, which then fails
+    authentication on every posting and leaves requirements empty, so the
+    tailoring engine gets no posting signal and returns the same resume for
+    every job. The fallback it should have taken needs no key at all, so a
+    blank value has to mean unset.
+    """
+    assert Settings(anthropic_api_key=blank).extraction_is_llm_backed is False
+
+
 def test_the_eeo_override_path_sits_under_the_config_directory(tmp_path: Path) -> None:
     settings = Settings(config_dir=tmp_path)
     assert settings.eeo_override_path == tmp_path / "eeo_override.yaml"
