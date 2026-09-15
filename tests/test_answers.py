@@ -24,6 +24,7 @@ from typing import Any
 
 import pytest
 import yaml
+from pydantic import ValidationError
 
 from shortlist.answers.letter import (
     build_cover_letter,
@@ -486,3 +487,35 @@ def test_an_entry_marked_approved_with_no_text_is_treated_as_unapproved(tmp_path
 
 def test_an_absent_library_file_is_an_empty_library(tmp_path: Path) -> None:
     assert AnswerLibrary.from_file(tmp_path / "nothing.yaml").entries == ()
+
+
+def test_a_yes_on_future_sponsorship_cannot_sit_beside_a_no_sponsorship_disclosure() -> None:
+    """The disclosure prose is written onto forms verbatim, so it has to agree.
+
+    The template ships "Authorized to work in the US, no sponsorship required"
+    next to a null future-sponsorship answer. Someone answering that question
+    yes and leaving the prose alone would attest to something false on every
+    application. Nothing else reads the prose, so the model is the only place
+    this can be caught.
+    """
+    from shortlist.answers.profile import Authorization
+
+    fields = {
+        "authorized_to_work_us": True,
+        "requires_sponsorship_now": False,
+        "visa_status_disclosure": "Authorized to work in the US, no sponsorship required",
+    }
+
+    # Unanswered and a plain no are both fine beside that sentence.
+    assert Authorization(**fields).requires_sponsorship_future is None
+    assert Authorization(**fields, requires_sponsorship_future=False) is not None
+
+    with pytest.raises(ValidationError, match="written onto application forms verbatim"):
+        Authorization(**fields, requires_sponsorship_future=True)
+
+    # Prose that matches the answer passes.
+    honest = Authorization(
+        **{**fields, "visa_status_disclosure": "Authorized now. Will require sponsorship later."},
+        requires_sponsorship_future=True,
+    )
+    assert honest.requires_sponsorship_future is True

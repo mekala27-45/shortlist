@@ -23,6 +23,7 @@ field comes back needing attention instead of a plausible guess.
 from __future__ import annotations
 
 import datetime as dt
+import re
 from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Any, Literal, Self
@@ -78,6 +79,17 @@ class Links(BaseModel):
     portfolio: str
 
 
+# Phrases that assert no sponsorship is needed. Narrow on purpose: this only has
+# to catch the disclosure that shipped in the template, not police free prose.
+_NO_SPONSORSHIP_CLAIM = re.compile(
+    r"no sponsorship"
+    r"|without sponsorship"
+    r"|sponsorship (?:is )?not (?:required|needed)"
+    r"|(?:do(?:es)? not|will not|never) require sponsorship",
+    re.IGNORECASE,
+)
+
+
 class Authorization(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -95,6 +107,28 @@ class Authorization(BaseModel):
         it. It stays unanswered until the user decides, and an unanswered field
         is surfaced for him to fill rather than defaulted either way.
         """
+        return self
+
+    @model_validator(mode="after")
+    def _the_disclosure_agrees_with_the_answer(self) -> Self:
+        """The prose goes onto forms verbatim, so it cannot contradict the flag.
+
+        ``visa_status_disclosure`` is written straight into any field asking
+        about visa, immigration or work status. Answering the future
+        sponsorship question yes and leaving a disclosure that says no
+        sponsorship is required puts a false statement on an application the
+        user signs. Nothing else in the system reads that prose, so this is the
+        only place the contradiction can be caught.
+        """
+        if self.requires_sponsorship_future and _NO_SPONSORSHIP_CLAIM.search(
+            self.visa_status_disclosure
+        ):
+            msg = (
+                "authorization.requires_sponsorship_future is true but "
+                "visa_status_disclosure still says no sponsorship is required. That text "
+                "is written onto application forms verbatim. Rewrite it to match."
+            )
+            raise ValueError(msg)
         return self
 
 
