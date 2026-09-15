@@ -17,6 +17,7 @@ worst output this system could produce.
 
 from __future__ import annotations
 
+import shutil
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
@@ -151,6 +152,26 @@ class TailoredResume:
         }
 
 
+def _promote_winner(docx: Path, pdf: Path, target: Path) -> tuple[Path, Path]:
+    """Move the winning attempt's files up, and delete every other attempt.
+
+    So the only documents left in the posting directory are the two that were
+    measured and validated, under the names an employer sees.
+    """
+
+    def move(source: Path) -> Path:
+        destination = target / source.name
+        if destination.exists():
+            destination.unlink()
+        shutil.move(str(source), str(destination))
+        return destination
+
+    moved = (move(docx), move(pdf))
+    for leftover in target.glob(".attempt-*"):
+        shutil.rmtree(leftover, ignore_errors=True)
+    return moved
+
+
 class TailoringService:
     def __init__(
         self,
@@ -232,9 +253,18 @@ class TailoringService:
                 )
                 break
             previous_bullets = chosen
-            docx_path = target / f"{stem}.docx"
+            # Its own directory per attempt. Every attempt used to render to the
+            # same two filenames, so a later attempt overwrote the files of an
+            # earlier one that was already recorded as the best. The caller then
+            # received a manifest and a validation belonging to a document that
+            # was no longer on disk, which is the one thing this class exists to
+            # make impossible. It never showed up because the loop had never run
+            # more than once until the master file grew a projects section.
+            scratch = target / f".attempt-{attempt}"
+            scratch.mkdir(parents=True, exist_ok=True)
+            docx_path = scratch / f"{stem}.docx"
             manifest = render_resume(selection, self.identity_lines, docx_path)
-            pdf_path = convert_to_pdf(docx_path, target)
+            pdf_path = convert_to_pdf(docx_path, scratch)
             pages, rendered_lines, slack = measure_lines(pdf_path)
 
             if pages > self.max_pages:
@@ -282,6 +312,8 @@ class TailoringService:
             raise TailoringError(msg)
 
         selection, manifest, docx_path, pdf_path, validation = best
+        docx_path, pdf_path = _promote_winner(docx_path, pdf_path, target)
+
         if not validation.ok:
             msg = (
                 f"the generated resume for {posting.company} {posting.title!r} did not survive "

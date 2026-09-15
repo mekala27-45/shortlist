@@ -456,11 +456,17 @@ def test_no_function_in_the_tailoring_path_is_named_for_writing_text() -> None:
 
 
 def test_the_resume_template_vocabulary_is_a_frozen_constant() -> None:
-    """Every string on a resume comes from the master file except four headings."""
+    """Every string on a resume comes from the master file except the headings.
+
+    Summary, skills, experience, projects, education. The count is pinned so
+    that adding a sixth heading is a visible edit in two places rather than one,
+    because a heading is the only place in this renderer where prose could be
+    introduced without coming from the master file.
+    """
     from shortlist.tailor.render_docx import TEMPLATE_STRINGS
 
     assert isinstance(TEMPLATE_STRINGS, frozenset)
-    assert len(TEMPLATE_STRINGS) == 4
+    assert len(TEMPLATE_STRINGS) == 5
     assert all(text.isupper() for text in TEMPLATE_STRINGS)
 
 

@@ -22,7 +22,7 @@ import datetime as dt
 import re
 from functools import lru_cache
 from pathlib import Path
-from typing import Annotated, Any, Self
+from typing import Annotated, Any, Literal, Self
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -137,17 +137,30 @@ class SummaryVariant(BaseModel):
 
 
 class Role(BaseModel):
-    """One position. Holds more bullets than will fit, deliberately."""
+    """One position, or one project. Holds more bullets than will fit, deliberately.
+
+    A project is a Role with ``kind: project`` rather than a type of its own, and
+    that is a deliberate choice about safety rather than about taste. Four
+    separate checks prove the tailoring engine writes no sentence the user did
+    not write, and every one of them walks the experience list. A parallel
+    Project model would have needed each of those extended by hand, and the cost
+    of forgetting one is a resume section nothing verifies. Sharing the type
+    means projects inherit the guarantee by construction.
+    """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     id: str = Field(pattern=r"^[a-z][a-z0-9-]*$", max_length=60)
+    kind: Literal["role", "project"] = "role"
     company: str = Field(min_length=1, max_length=120)
     role: str = Field(min_length=1, max_length=120)
     location: str = Field(min_length=1, max_length=120)
     start: str
     end: str | None = None
     clients: str | None = None
+    # Projects only. Printed after the name so a reader can go and look, which is
+    # the entire reason a project is on a resume rather than a bullet.
+    link: str | None = None
     locked_bullets: tuple[str, ...] = ()
     min_bullets: int = Field(default=2, ge=1, le=12)
     max_bullets: int = Field(default=7, ge=1, le=12)
@@ -210,6 +223,15 @@ class Role(BaseModel):
         return f"{_spell_month(self.start)} to {_spell_month(self.end) if self.end else 'Present'}"
 
     def header_line(self) -> str:
+        """The bold line above the bullets.
+
+        A job is a role at a company in a place over a period. A project is a
+        name, a one line description of what it is, and somewhere to go and look
+        at it, and putting a location on one would be noise.
+        """
+        if self.kind == "project":
+            tail = f" | {self.link}" if self.link else ""
+            return f"{self.company} | {self.role}{tail}"
         return f"{self.role} | {self.company} | {self.location} | {self.date_range()}"
 
 
@@ -376,6 +398,12 @@ class MasterResume(BaseModel):
         if len(role_ids) != len(set(role_ids)):
             msg = "role ids must be unique"
             raise ValueError(msg)
+        if not any(r.kind == "role" for r in self.experience):
+            msg = (
+                "the file has projects and no paid positions. Projects support the "
+                "experience section, they do not replace it."
+            )
+            raise ValueError(msg)
         for slot in ("opening", "closing", "signoff"):
             if not any(b.slot == slot for b in self.letter_blocks):
                 msg = f"letter_blocks needs at least one block in the {slot!r} slot"
@@ -409,7 +437,22 @@ class MasterResume(BaseModel):
         return self.summary_variants[0]
 
     @property
+    def positions(self) -> tuple[Role, ...]:
+        """Paid work, in file order."""
+        return tuple(r for r in self.experience if r.kind == "role")
+
+    @property
+    def projects(self) -> tuple[Role, ...]:
+        """Projects, in file order. Empty is a normal state."""
+        return tuple(r for r in self.experience if r.kind == "project")
+
+    @property
     def all_bullets(self) -> tuple[Bullet, ...]:
+        """Every bullet in the file, positions and projects alike.
+
+        What the no-invention checks compare a rendered PDF against, which is why
+        projects had to live in the same list.
+        """
         return tuple(b for role in self.experience for b in role.bullets)
 
     @property

@@ -419,9 +419,30 @@ def test_a_tighter_budget_drops_the_weakest_bullet_first(master: MasterResume) -
 
     assert len(tight.kept_bullets) < len(roomy.kept_bullets)
     dropped = {b.bullet_id for b in roomy.kept_bullets} - {b.bullet_id for b in tight.kept_bullets}
-    kept_scores = [b.score for b in tight.kept_bullets if not b.locked]
-    dropped_scores = [b.score for b in roomy.kept_bullets if b.bullet_id in dropped]
-    assert min(kept_scores) >= max(dropped_scores) - 1e-9
+    assert dropped, "a tighter budget must actually drop something"
+
+    # Within a role, and not across the file. Selection is per role: each one
+    # keeps its own best down to its own min_bullets, so a weak bullet kept to
+    # satisfy a one-bullet minimum in a short entry legitimately scores below a
+    # strong one dropped from a role that ran out of slots. Comparing globally
+    # asserts a property the selector has never had, and it only passed while
+    # every role happened to be long enough to hide the difference.
+    for role in tight.roles:
+        kept = [b.score for b in role.kept if not b.locked]
+        source = master.role(role.role_id)
+        assert source is not None
+        floor = min(source.min_bullets, len(source.bullets))
+        if len(role.kept) <= floor or not kept:
+            continue
+        gone = [
+            b.score
+            for b in next(r for r in roomy.roles if r.role_id == role.role_id).kept
+            if b.bullet_id in dropped
+        ]
+        if gone:
+            assert min(kept) >= max(gone) - 1e-9, (
+                f"{role.role_id} dropped a stronger bullet than one it kept"
+            )
 
 
 def test_a_role_is_never_emptied_by_the_page_budget(master: MasterResume) -> None:
@@ -504,24 +525,27 @@ async def test_a_bullet_set_that_would_break_pagination_is_trimmed_rather_than_o
     cut until it does not.
     """
     source = yaml.safe_load(MASTER.read_text(encoding="utf-8"))
+    # Twice the bullets inside the existing roles, rather than twice the roles.
+    #
+    # Duplicating the roles was the original approach and it stopped working the
+    # day the file grew a projects section: fourteen role headers cost about
+    # twenty five lines before a single bullet is written, so the file became
+    # infeasible at any budget and the fit loop was correct to give up. That
+    # tests the give-up path, not the trimming path this is named for. Padding
+    # inside the roles keeps the section count fixed and still overruns the page.
     for role in source["experience"]:
-        role["max_bullets"] = len(role["bullets"])
-    # Thirty bullets still fit, just barely, which is the whole point of the
-    # caps in the real file. Doubling the history is what forces a page break to
-    # land in the middle of the content.
-    doubled = []
-    for role in source["experience"]:
-        duplicate = yaml.safe_load(yaml.safe_dump(role))
-        duplicate["id"] = f"{role['id']}-earlier"
-        duplicate["locked_bullets"] = []
-        for bullet in duplicate["bullets"]:
-            bullet["id"] = f"{bullet['id']}-earlier"
-        doubled.append(duplicate)
-    source["experience"].extend(doubled)
+        extra = []
+        for bullet in role["bullets"]:
+            duplicate = yaml.safe_load(yaml.safe_dump(bullet))
+            duplicate["id"] = f"{bullet['id']}-earlier"
+            extra.append(duplicate)
+        role["bullets"].extend(extra)
+        role["max_bullets"] = min(len(role["bullets"]), 12)
+
     overloaded_path = tmp_path / "overloaded.yaml"
     overloaded_path.write_text(yaml.safe_dump(source, sort_keys=False), encoding="utf-8")
     overloaded = load_master_resume(overloaded_path, validate_tags=False)
-    assert len(overloaded.all_bullets) == 60
+    assert len(overloaded.all_bullets) == 2 * len(master.all_bullets)
 
     service = TailoringService(overloaded, vocabulary, artifact_dir=tmp_path)
     posting = await _overflow_posting(vocabulary, "Overflow Inc")
@@ -617,7 +641,9 @@ def test_the_template_vocabulary_is_small_and_enumerated(
     selection = select(master, PostingSignal())
     manifest = render_resume(selection, identity_lines_for(master), tmp_path / "t.docx")
     assert manifest.template_text <= TEMPLATE_STRINGS
-    assert len(TEMPLATE_STRINGS) == 4
+    # Summary, skills, experience, projects, education. The count is asserted so
+    # that adding a heading is a deliberate edit to two places rather than one.
+    assert len(TEMPLATE_STRINGS) == 5
 
 
 # --- keyword coverage -----------------------------------------------------
@@ -709,3 +735,93 @@ def test_soffice_is_handed_a_profile_directory_that_does_not_exist_yet(
     convert_to_pdf(docx, out_dir)
 
     assert seen["existed"] is False, "LibreOffice was handed a directory that already existed"
+
+
+# --- projects -------------------------------------------------------------
+
+
+def test_a_project_bullet_is_caught_by_the_no_invention_check(
+    master: MasterResume, tmp_path: Path
+) -> None:
+    """The reason projects are Roles and not a type of their own.
+
+    A parallel Project model would have needed every one of the four
+    no-invention checks extended by hand, and a section nothing verifies is
+    worse than no section. This rephrases a project bullet the way the
+    experience mutation test does, and the independent check has to catch it
+    exactly the same way.
+    """
+    selection = select(master, PostingSignal(domain_tags=frozenset({"platform", "mlops"})))
+    projects = selection.projects
+    assert projects, "the master file has no projects, so this proves nothing"
+
+    target = next(r for r in projects if r.kept)
+    original = target.kept[0]
+    rephrased = replace(
+        original, text=f"Single-handedly {original.text[0].lower()}{original.text[1:]}"
+    )
+    assert rephrased.text != original.text, "the mutation must actually change the text"
+    mutated_project = replace(target, kept=(rephrased, *target.kept[1:]))
+    mutated = replace(
+        selection,
+        roles=tuple(mutated_project if r.role_id == target.role_id else r for r in selection.roles),
+    )
+
+    docx = tmp_path / "mutated.docx"
+    manifest = render_resume(mutated, identity_lines_for(master), docx)
+    pdf_text = read_pdf(convert_to_pdf(docx, tmp_path))
+
+    assert stream_mismatch(pdf_text, manifest) is None
+    assert invented_sentences(pdf_text, master, mutated), (
+        "a rephrased project bullet reached the PDF and the guard did not notice"
+    )
+
+
+@needs_libreoffice
+def test_projects_render_under_their_own_heading(master: MasterResume, tmp_path: Path) -> None:
+    selection = select(master, PostingSignal(domain_tags=frozenset({"platform"})))
+    docx = tmp_path / "with-projects.docx"
+    render_resume(selection, identity_lines_for(master), docx)
+    body = " ".join(read_pdf(convert_to_pdf(docx, tmp_path)).text.split())
+
+    assert "SELECTED PROJECTS" in body
+    # And under the heading, not scattered through the jobs.
+    assert body.index("PROFESSIONAL EXPERIENCE") < body.index("SELECTED PROJECTS")
+    assert body.index("SELECTED PROJECTS") < body.index("EDUCATION")
+
+
+def test_a_resume_with_no_projects_grows_no_empty_heading(
+    master: MasterResume, tmp_path: Path
+) -> None:
+    """An empty heading reads as a section somebody meant to fill in."""
+    selection = select(master, PostingSignal())
+    positions_only = replace(selection, roles=selection.positions)
+    assert not positions_only.projects
+    assert positions_only.section_count == 4
+
+    docx = tmp_path / "no-projects.docx"
+    manifest = render_resume(positions_only, identity_lines_for(master), docx)
+    assert not any("SELECTED PROJECTS" in line.text for line in manifest.lines)
+
+
+def test_the_section_count_follows_the_projects(master: MasterResume) -> None:
+    """The fit loop turns a line budget into pages; an uncounted heading is drift."""
+    selection = select(master, PostingSignal(domain_tags=frozenset({"platform"})))
+    assert selection.projects
+    assert selection.section_count == 5
+
+
+def test_a_file_of_projects_with_no_paid_work_is_rejected(tmp_path: Path) -> None:
+    """Projects support the experience section. They do not replace it."""
+    source = yaml.safe_load((CONFIG / "master_resume.yaml").read_text(encoding="utf-8"))
+    # Relabel rather than delete, so the bullet count is untouched and the only
+    # thing that changed is the presence of paid work. Deleting them drops the
+    # file under the minimum bullet count and that validator fires first, which
+    # would make this test pass for the wrong reason.
+    for entry in source["experience"]:
+        entry["kind"] = "project"
+    path = tmp_path / "master_resume.yaml"
+    path.write_text(yaml.safe_dump(source), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="do not replace it"):
+        load_master_resume(path)

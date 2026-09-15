@@ -51,7 +51,9 @@ CHARS_PER_SUMMARY_LINE = 112
 CHARS_PER_SKILL_LINE = 104
 LINES_PER_PAGE = 47.0
 HEADER_LINES = 5.0
-SECTION_COUNT = 4
+# Summary, skills, experience, education. A projects section makes it five,
+# which Selection counts for itself rather than assuming.
+BASE_SECTION_COUNT = 4
 SECTION_HEADING_LINES = 1.8
 ROLE_HEADER_LINES = 1.8
 BULLET_SPACING_LINES = 0.18
@@ -174,6 +176,10 @@ class RoleSelection:
     clients: str | None
     kept: tuple[BulletChoice, ...]
     dropped: tuple[BulletChoice, ...]
+    # Carried from the master file so the renderer can put projects under their
+    # own heading without going back to look it up.
+    kind: str = "role"
+    link: str | None = None
 
     @property
     def estimated_lines(self) -> float:
@@ -224,18 +230,50 @@ class Selection:
     considered_variants: tuple[VariantChoice, ...] = field(default=())
 
     @property
+    def section_count(self) -> int:
+        """How many section headings this resume will have.
+
+        The fit loop turns a line budget into a page count, and a heading it did
+        not count for is a line of drift per render. Projects are optional, so
+        this is measured rather than assumed.
+        """
+        has_projects = any(role.kind == "project" for role in self.roles)
+        return BASE_SECTION_COUNT + (1 if has_projects else 0)
+
+    @property
+    def positions(self) -> tuple[RoleSelection, ...]:
+        return tuple(r for r in self.roles if r.kind != "project")
+
+    @property
+    def projects(self) -> tuple[RoleSelection, ...]:
+        return tuple(r for r in self.roles if r.kind == "project")
+
+    @property
+    def render_order(self) -> tuple[RoleSelection, ...]:
+        """Positions then projects, which is the order the document is written in.
+
+        The renderer emits two sections and the PDF readback walks the bullets
+        forward with a single cursor, so anything deriving an expected order has
+        to use this rather than the order the file happens to list things in. A
+        project sitting between two jobs in the YAML made the readback report
+        every bullet after it as out of order, and the bug was in the disagreement
+        rather than in either half.
+        """
+        return self.positions + self.projects
+
+    @property
     def kept_bullets(self) -> tuple[BulletChoice, ...]:
-        return tuple(b for role in self.roles for b in role.kept)
+        return tuple(b for role in self.render_order for b in role.kept)
 
     @property
     def dropped_bullets(self) -> tuple[BulletChoice, ...]:
-        return tuple(b for role in self.roles for b in role.dropped)
+        return tuple(b for role in self.render_order for b in role.dropped)
 
     @property
     def estimated_lines(self) -> float:
         return (
             HEADER_LINES
-            + SECTION_COUNT * SECTION_HEADING_LINES
+            + self.section_count * SECTION_HEADING_LINES
             + self.summary.estimated_lines
             + sum(g.estimated_lines for g in self.skills)
             + sum(r.estimated_lines for r in self.roles)
@@ -396,6 +434,8 @@ def _select_role(
         role_id=role.id,
         header=role.header_line(),
         clients=role.clients,
+        kind=role.kind,
+        link=role.link,
         kept=tuple(kept),
         dropped=tuple(dropped),
     )

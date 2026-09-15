@@ -82,6 +82,18 @@ rules:
       - short hills
       - summit
 
+  # Ajay can only take US roles, and the commute rule below does not cover this:
+  # it returns early for anything remote, so a fully remote job in another
+  # country was never examined. This one looks at the country regardless of the
+  # working arrangement.
+  #
+  # An unknown country is never a rejection. Most postings do not name one, and
+  # a parser gap is not evidence of a foreign job.
+  - id: work_outside_us
+    action: reject
+    enabled: true
+    reason: "the role is outside the US"
+
   - id: posting_too_old
     action: reject
     enabled: true

@@ -118,6 +118,20 @@ def _evaluate(  # noqa: PLR0911, PLR0912
         case "onsite_outside_commute":
             return _commute_verdict(rule, posting, reqs, verdict)
 
+        case "work_outside_us":
+            # The gap the commute rule leaves open. That one returns early for
+            # anything remote, so a remote role in Berlin was never examined
+            # again and went straight through to scoring. Arbeitnow alone is
+            # heavily European and returned 800 postings in one run.
+            #
+            # An unknown country is still never a rejection: most postings do
+            # not name one, and a parser gap is not evidence of a foreign job.
+            # That is the same rule the commute filter follows, for the same
+            # reason.
+            country = (posting.location.country or "").upper()
+            if country and country not in _ALLOWED_COUNTRIES:
+                return verdict(f"{posting.location.display} is outside the US")
+
         case "posting_too_old":
             limit = rule.params.get("max_age_days")
             if isinstance(limit, int) and posting.posted_at is not None:
@@ -173,6 +187,11 @@ def _effective_seniority(posting: JobPosting, reqs: Requirements | None) -> Seni
     if reqs is not None and reqs.seniority is not Seniority.UNSPECIFIED:
         return reqs.seniority
     return extract_seniority(posting.title)
+
+
+# Where he can take a job. US only, and the territories, which are US employment
+# for every purpose that matters here.
+_ALLOWED_COUNTRIES = frozenset({"US", "USA", "PR", "GU", "VI", "MP", "AS"})
 
 
 def _commute_verdict(  # noqa: PLR0911

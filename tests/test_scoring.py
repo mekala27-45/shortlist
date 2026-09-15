@@ -21,7 +21,7 @@ from shortlist.extract.providers import VocabularyExtractor
 from shortlist.extract.vocabulary import load_vocabulary
 from shortlist.normalize.posting import normalize_posting
 from shortlist.schema.canonical import JobPosting
-from shortlist.schema.enums import ScoreBand, SourceTier
+from shortlist.schema.enums import RemoteType, ScoreBand, SourceTier
 from shortlist.schema.raw import RawPosting
 from shortlist.schema.requirements import Requirements
 from shortlist.score.candidate import load_candidate
@@ -502,3 +502,61 @@ def test_a_posting_with_no_salary_is_never_rejected_for_it(floor_enabled: Any) -
     assert posting.salary is None or not posting.salary.is_posted
     outcome = apply_filters(posting, floor_enabled, now=NOW)
     assert outcome.rejected_by is None or outcome.rejected_by.rule != "salary_below_floor"
+
+
+# --- US only --------------------------------------------------------------
+
+
+def _located(raw: str, remote: bool) -> JobPosting:
+    posting = _posting(location_raw=raw)
+    if remote:
+        posting.location = posting.location.model_copy(update={"remote_type": RemoteType.REMOTE})
+    return posting
+
+
+@pytest.mark.parametrize(
+    ("location", "remote", "rejected"),
+    [
+        ("Berlin, Germany", True, True),
+        ("Berlin, Germany", False, True),
+        ("London, United Kingdom", True, True),
+        ("Toronto, Canada", True, True),
+        ("Bangalore, India", True, True),
+        ("New York, NY", True, False),
+        ("San Francisco, CA", False, False),
+        ("San Juan, Puerto Rico", True, False),
+        ("Remote", True, False),
+        ("", True, False),
+    ],
+    ids=[
+        "remote germany",
+        "onsite germany",
+        "remote uk",
+        "remote canada",
+        "remote india",
+        "remote us",
+        "onsite us",
+        "puerto rico",
+        "bare remote",
+        "unparsed",
+    ],
+)
+def test_only_us_roles_survive(
+    location: str, remote: bool, rejected: bool, scoring_parts: dict[str, Any]
+) -> None:
+    """A remote job in Berlin used to sail through.
+
+    The commute rule returns early for anything remote, so it only ever saw
+    onsite roles and a fully remote foreign posting was never examined. Both
+    halves matter here: the foreign ones go, and a posting whose country nobody
+    could parse stays, because most postings name no country and a parser gap is
+    not evidence of a foreign job.
+    """
+    outcome = apply_filters(_located(location, remote), scoring_parts["filters"], now=NOW)
+    # Asserted on the outcome rather than on which rule fired. An onsite job in
+    # Germany is caught by the commute rule first and the first rejection wins,
+    # so naming a rule here would be testing the order of a list rather than
+    # whether a foreign job can reach him.
+    location_rules = {"work_outside_us", "onsite_outside_commute"}
+    blocked = outcome.rejected_by is not None and outcome.rejected_by.rule in location_rules
+    assert blocked is rejected

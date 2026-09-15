@@ -32,7 +32,7 @@ from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.oxml.ns import qn
 from docx.shared import Inches, Pt, RGBColor
 
-from shortlist.tailor.select import Selection
+from shortlist.tailor.select import RoleSelection, Selection
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from docx.document import Document as DocxDocument
@@ -49,6 +49,7 @@ INK = RGBColor(0x11, 0x11, 0x11)
 SUMMARY_HEADING = "PROFESSIONAL SUMMARY"
 SKILLS_HEADING = "TECHNICAL SKILLS"
 EXPERIENCE_HEADING = "PROFESSIONAL EXPERIENCE"
+PROJECTS_HEADING = "SELECTED PROJECTS"
 EDUCATION_HEADING = "EDUCATION"
 
 # The complete set of strings the renderer may write that did not come from the
@@ -56,7 +57,7 @@ EDUCATION_HEADING = "EDUCATION"
 # shows up in a diff and in the no-invention test rather than slipping in as a
 # formatting tweak.
 TEMPLATE_STRINGS: frozenset[str] = frozenset(
-    {SUMMARY_HEADING, SKILLS_HEADING, EXPERIENCE_HEADING, EDUCATION_HEADING}
+    {SUMMARY_HEADING, SKILLS_HEADING, EXPERIENCE_HEADING, PROJECTS_HEADING, EDUCATION_HEADING}
 )
 
 ProvenanceKind = Literal[
@@ -185,19 +186,16 @@ class ResumeRenderer:
             self._skill_line(document, group.name, group.items)
 
         self._section(document, EXPERIENCE_HEADING)
-        for role in self.selection.roles:
-            self._role_header(document, role.header, role.role_id)
-            if role.clients:
-                self._paragraph(
-                    document,
-                    role.clients,
-                    kind="clients",
-                    source=f"experience[{role.role_id}].clients",
-                    italic=True,
-                    space_after=2,
-                )
-            for bullet in role.kept:
-                self._bullet(document, bullet.text, bullet.bullet_id)
+        for role in self.selection.positions:
+            self._entry(document, role)
+
+        # Only when there is something to put under it. An empty heading reads as
+        # a section the writer meant to fill in and forgot.
+        projects = self.selection.projects
+        if projects:
+            self._section(document, PROJECTS_HEADING)
+            for project in projects:
+                self._entry(document, project)
 
         self._section(document, EDUCATION_HEADING)
         for index, line in enumerate(self.identity["education"].split("\n")):
@@ -255,6 +253,25 @@ class ResumeRenderer:
         label.bold = True
         paragraph.add_run(", ".join(items))
         self._lines.append(RenderedLine("skills", f"{name}: {', '.join(items)}", f"skills[{name}]"))
+
+    def _entry(self, document: DocxDocument, role: RoleSelection) -> None:
+        """One position or one project: its header, its client line, its bullets.
+
+        Shared so a project cannot drift into rendering differently from a job,
+        and so the provenance record covers both the same way.
+        """
+        self._role_header(document, role.header, role.role_id)
+        if role.clients:
+            self._paragraph(
+                document,
+                role.clients,
+                kind="clients",
+                source=f"experience[{role.role_id}].clients",
+                italic=True,
+                space_after=2,
+            )
+        for bullet in role.kept:
+            self._bullet(document, bullet.text, bullet.bullet_id)
 
     def _role_header(self, document: DocxDocument, header: str, role_id: str) -> None:
         paragraph = document.add_paragraph()
