@@ -490,12 +490,21 @@ def check_profile() -> None:
     )
 
     unanswered = library.unanswered
+    drafted = [e for e in unanswered if e.answer]
     typer.echo(
-        f"\napproved answers: {len(library.entries) - len(unanswered)} of {len(library.entries)} written"
+        f"\napproved answers: {len(library.entries) - len(unanswered)} of {len(library.entries)} approved"
     )
     for entry in unanswered:
         shape = entry.question_shapes[0] if entry.question_shapes else entry.id
-        typer.echo(f"    {entry.id:<26} {shape}")
+        # A written but unapproved answer is a different job from an empty one:
+        # one needs reading, the other needs writing. Both stay out of forms.
+        state = "draft, read it" if entry.answer else "empty"
+        typer.echo(f"    {entry.id:<26} {state:<14} {shape}")
+    if drafted:
+        typer.echo(
+            f"  {len(drafted)} written and waiting on you. Nothing goes onto a form until "
+            "its approved flag says true."
+        )
 
 
 @app.command(name="gmail-auth")
