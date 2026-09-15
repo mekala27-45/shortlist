@@ -82,6 +82,19 @@ jobs:
       - name: ingest
         run: uv run shortlist ingest --trigger "${{ inputs.trigger || 'schedule' }}" --json-report run-report.json
 
+      - name: read replies and move applications along
+        # Read only Gmail, same scope as everything else. A failure here must
+        # not fail the run: the postings were already ingested, and tracking can
+        # catch up on the next pass four hours later.
+        continue-on-error: true
+        run: uv run shortlist track --days 7 --json-report track-report.json
+
+      - name: build the digest
+        # Alerting in a system that cannot send mail is an artifact rather than
+        # a notification. Uploaded below and shown on the dashboard.
+        continue-on-error: true
+        run: uv run shortlist digest --quiet --out digests
+
       - name: summarise the run in the job log
         if: always()
         run: |
@@ -105,11 +118,21 @@ jobs:
           PY
           fi
 
+      - name: put the digest in the job summary
+        if: always()
+        run: |
+          if [ -f digests/digest-*.md ]; then
+            cat digests/digest-*.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: run-report-${{ github.run_id }}
-          path: run-report.json
+          path: |
+            run-report.json
+            track-report.json
+            digests/
           retention-days: 30
 
       - name: fail the job when every adapter failed

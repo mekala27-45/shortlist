@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { JobCard } from "@/components/job-card";
 import { BandChip, Card, Chip, Empty, SectionTitle, Stat } from "@/components/primitives";
+import { SubmittedButton } from "@/components/submitted-button";
 import { ApiError, api } from "@/lib/api";
 import { duration, shortDate } from "@/lib/format";
 import type { PreparedSummary } from "@/lib/types";
@@ -162,6 +163,7 @@ function PreparedRow({ item }: { item: PreparedSummary }) {
         >
           open form
         </a>
+        <SubmittedButton jobId={item.job_id} compact />
       </div>
     </div>
   );

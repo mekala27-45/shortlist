@@ -1,0 +1,107 @@
+# Greenhouse.
+#
+# The most predictable of the five. Fields carry stable ids on the hosted board
+# and stable names in the embedded widget, so both spellings are listed and the
+# id goes first.
+#
+# Two things to know. The embedded widget renders inside #grnhse_app on the
+# employer's own domain, so URL detection alone misses roughly half of
+# Greenhouse forms and the DOM signature is what catches them. And the newer
+# job-boards.greenhouse.io host uses name attributes where the old one used ids,
+# which is why every field lists both.
+
+vendor: greenhouse
+
+url_patterns:
+  - boards.greenhouse.io
+  - job-boards.greenhouse.io
+  - greenhouse.io/embed/job_app
+
+dom_signatures:
+  - "#grnhse_app"
+  - "form#application_form"
+  - "div#application"
+  - "input[name='job_application[first_name]']"
+
+form_selector: "form#application_form, form[action*='greenhouse'], #grnhse_app form, form"
+
+fields:
+  first_name:
+    selectors:
+      - "#first_name"
+      - "input[name='job_application[first_name]']"
+      - "input[name='first_name']"
+      - "input[autocomplete='given-name']"
+    kind: text
+    required_by_form: true
+  last_name:
+    selectors:
+      - "#last_name"
+      - "input[name='job_application[last_name]']"
+      - "input[name='last_name']"
+      - "input[autocomplete='family-name']"
+    kind: text
+    required_by_form: true
+  email:
+    selectors:
+      - "#email"
+      - "input[name='job_application[email]']"
+      - "input[name='email']"
+      - "input[type='email']"
+    kind: email
+    required_by_form: true
+  phone:
+    selectors:
+      - "#phone"
+      - "input[name='job_application[phone]']"
+      - "input[name='phone']"
+      - "input[type='tel']"
+    kind: phone
+  resume:
+    selectors:
+      - "input[type='file']#resume"
+      - "input[type='file'][name='job_application[resume]']"
+      - "input[type='file'][name='resume']"
+    kind: file
+    required_by_form: true
+  cover_letter_file:
+    selectors:
+      - "input[type='file']#cover_letter"
+      - "input[type='file'][name='job_application[cover_letter]']"
+    kind: file
+  cover_letter:
+    selectors:
+      - "textarea#cover_letter_text"
+      - "textarea[name='job_application[cover_letter_text]']"
+      - "textarea[name='cover_letter_text']"
+    kind: textarea
+  linkedin:
+    selectors:
+      - "input[name*='linkedin' i]"
+      - "input#job_application_answers_attributes_0_text_value[placeholder*='linkedin' i]"
+    kind: url
+  github:
+    selectors:
+      - "input[name*='github' i]"
+    kind: url
+  portfolio:
+    selectors:
+      - "input[name*='website' i]"
+      - "input[name*='portfolio' i]"
+    kind: url
+
+question_container: ".field, .application-question, div[class*='question']"
+question_label: "label, .application-label"
+
+submit_selectors:
+  - "#submit_app"
+  - "input[type='submit']"
+  - "button[type='submit']"
+
+eeo_container: "#demographic_questions, .demographic-questions, fieldset[class*='eeo' i]"
+
+notes: >-
+  The hosted board posts the form directly. The embedded widget posts through a
+  cross origin iframe on some employers' sites, in which case the fields are not
+  reachable from the parent frame and the driver flags the whole application
+  rather than filling half of it.

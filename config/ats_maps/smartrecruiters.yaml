@@ -1,0 +1,91 @@
+# SmartRecruiters.
+#
+# Camel case names, data-test hooks on the important controls, and a consent
+# checkbox that is genuinely required in the EU and often present elsewhere. The
+# driver does not tick consent checkboxes: agreeing to a privacy policy is a
+# decision, and it is one of the two or three things on a form that a person
+# should be the one to do.
+
+vendor: smartrecruiters
+
+url_patterns:
+  - jobs.smartrecruiters.com
+  - careers.smartrecruiters.com
+  - smartrecruiters.com/oneclick-ui
+
+dom_signatures:
+  - "div[data-test='application-form']"
+  - "input[name='firstName']"
+  - "button[data-test='submit-application']"
+
+form_selector: "form[data-test='application-form'], form"
+
+fields:
+  first_name:
+    selectors:
+      - "input[name='firstName']"
+      - "input[data-test='firstName']"
+      - "input[autocomplete='given-name']"
+    kind: text
+    required_by_form: true
+  last_name:
+    selectors:
+      - "input[name='lastName']"
+      - "input[data-test='lastName']"
+      - "input[autocomplete='family-name']"
+    kind: text
+    required_by_form: true
+  email:
+    selectors:
+      - "input[name='email']"
+      - "input[data-test='email']"
+      - "input[type='email']"
+    kind: email
+    required_by_form: true
+  phone:
+    selectors:
+      - "input[name='phoneNumber']"
+      - "input[data-test='phoneNumber']"
+      - "input[type='tel']"
+    kind: phone
+  city:
+    selectors:
+      - "input[name='location.city']"
+      - "input[data-test='city']"
+    kind: text
+    answer_key: city
+  country:
+    selectors:
+      - "select[name='location.country']"
+      - "select[data-test='country']"
+    kind: select
+    answer_key: country
+  resume:
+    selectors:
+      - "input[type='file'][name='resume']"
+      - "input[type='file'][data-test='resume']"
+      - "input[type='file']"
+    kind: file
+    required_by_form: true
+  linkedin:
+    selectors:
+      - "input[name*='linkedin' i]"
+      - "input[data-test*='linkedin' i]"
+    kind: url
+  cover_letter:
+    selectors:
+      - "textarea[name='coverLetter']"
+      - "textarea[data-test='coverLetter']"
+    kind: textarea
+
+question_container: "div[data-test='question'], div[class*='question']"
+question_label: "label"
+
+submit_selectors:
+  - "button[data-test='submit-application']"
+  - "button[type='submit']"
+
+eeo_container: "div[data-test='eeo'], fieldset[class*='eeo' i]"
+
+notes: >-
+  Consent checkboxes are never ticked by the driver and are always flagged.

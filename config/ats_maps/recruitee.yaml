@@ -1,0 +1,58 @@
+# Recruitee.
+#
+# Not in the specified five, but it is one of the six ATS sources this system
+# already ingests from, so postings arrive from it and the driver would
+# otherwise flag every one. The form is simple and stable.
+
+vendor: recruitee
+
+url_patterns:
+  - recruitee.com/o/
+  - recruitee.com/careers
+
+dom_signatures:
+  - "form.c-application-form"
+  - "div[class*='rt-application']"
+  - "input[name='candidate[name]']"
+
+form_selector: "form.c-application-form, form"
+
+fields:
+  full_name:
+    selectors:
+      - "input[name='candidate[name]']"
+      - "input#candidate_name"
+      - "input[autocomplete='name']"
+    kind: text
+    answer_key: legal_name
+    required_by_form: true
+  email:
+    selectors:
+      - "input[name='candidate[email]']"
+      - "input#candidate_email"
+      - "input[type='email']"
+    kind: email
+    required_by_form: true
+  phone:
+    selectors:
+      - "input[name='candidate[phone]']"
+      - "input[type='tel']"
+    kind: phone
+  resume:
+    selectors:
+      - "input[type='file'][name='candidate[cv]']"
+      - "input[type='file']"
+    kind: file
+    required_by_form: true
+  cover_letter:
+    selectors:
+      - "textarea[name='candidate[cover_letter]']"
+      - "textarea#candidate_cover_letter"
+    kind: textarea
+
+question_container: ".c-application-form__field, div[class*='field']"
+question_label: "label"
+
+submit_selectors:
+  - "button[type='submit']"
+  - "input[type='submit']"

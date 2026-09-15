@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Verizon - AI/ML Engineer</title></head>
+<body>
+<div data-test="application-form">
+  <form data-test="application-form" method="post" enctype="multipart/form-data">
+    <div data-test="question"><label for="firstName">First name *</label>
+      <input id="firstName" name="firstName" data-test="firstName" type="text" required></div>
+    <div data-test="question"><label for="lastName">Last name *</label>
+      <input id="lastName" name="lastName" data-test="lastName" type="text" required></div>
+    <div data-test="question"><label for="email">Email *</label>
+      <input id="email" name="email" data-test="email" type="email" required></div>
+    <div data-test="question"><label for="phoneNumber">Phone number</label>
+      <input id="phoneNumber" name="phoneNumber" data-test="phoneNumber" type="tel"></div>
+    <div data-test="question"><label for="city">City</label>
+      <input id="city" name="location.city" data-test="city" type="text"></div>
+    <div data-test="question"><label for="country">Country</label>
+      <select id="country" name="location.country" data-test="country">
+        <option value="">Select</option><option>United States</option><option>Canada</option></select></div>
+    <div data-test="question"><label for="resume">Resume *</label>
+      <input id="resume" name="resume" data-test="resume" type="file" required></div>
+    <div data-test="question"><label for="coverLetter">Cover letter</label>
+      <textarea id="coverLetter" name="coverLetter" data-test="coverLetter" rows="8"></textarea></div>
+    <div data-test="question"><label for="q_linkedin">LinkedIn</label>
+      <input id="q_linkedin" name="q_linkedin" data-test="linkedin" type="text"></div>
+    <div data-test="question"><label for="q_clearance">Do you currently hold a US security clearance?</label>
+      <select id="q_clearance" name="q_clearance"><option value="">Select</option><option>Yes</option><option>No</option></select></div>
+    <div data-test="question"><label for="q_consent">
+      <input type="checkbox" id="q_consent" name="q_consent">
+      I acknowledge and consent to the terms of service.</label></div>
+    <button type="submit" data-test="submit-application">Submit application</button>
+  </form>
+</div>
+</body></html>

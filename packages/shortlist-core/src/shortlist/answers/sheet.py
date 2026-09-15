@@ -154,7 +154,12 @@ FIELD_PATTERNS: dict[str, tuple[str, ...]] = {
         "future sponsorship",
     ),
     "visa_status_disclosure": ("visa status", "immigration status", "work status"),
-    "willing_to_relocate": ("are you willing to relocate", "relocation", "open to relocating"),
+    "willing_to_relocate": (
+        "are you willing to relocate",
+        "relocation",
+        "open to relocating",
+        "would you be willing to relocate",
+    ),
     "preferred_locations": ("preferred location", "location preference", "where would you work"),
     "remote_preference": ("remote preference", "work preference", "onsite hybrid or remote"),
     "earliest_start_date": (
@@ -164,7 +169,13 @@ FIELD_PATTERNS: dict[str, tuple[str, ...]] = {
         "start date",
         "availability",
     ),
-    "notice_period_weeks": ("notice period", "how much notice", "notice required"),
+    "notice_period_weeks": (
+        "notice period",
+        "how much notice",
+        "notice required",
+        "what is your notice period",
+        "how much notice do you need to give",
+    ),
     "salary_expectation": (
         "salary expectation",
         "expected salary",

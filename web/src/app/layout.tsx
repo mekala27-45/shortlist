@@ -10,6 +10,8 @@ export const metadata: Metadata = {
 const NAV = [
   { href: "/", label: "Today" },
   { href: "/pipeline", label: "Pipeline" },
+  { href: "/inbox", label: "Inbox" },
+  { href: "/analytics", label: "Analytics" },
 ] as const;
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

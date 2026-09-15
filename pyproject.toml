@@ -5,6 +5,13 @@ description = "Personal job pipeline: ingest, score, tailor, fill, track."
 requires-python = ">=3.12"
 dependencies = ["shortlist-core"]
 
+# Forwarded so `uv sync --extra browser` at the workspace root reaches the
+# package that declares it. Both extras are opt in on purpose: the ingestion
+# cron needs neither a browser nor a torch install.
+[project.optional-dependencies]
+embeddings = ["shortlist-core[embeddings]"]
+browser = ["shortlist-core[browser]"]
+
 [tool.uv.workspace]
 members = ["packages/*"]
 

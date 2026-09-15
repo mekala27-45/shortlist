@@ -19,9 +19,15 @@ from sqlmodel import col
 from shortlist.api.deps import get_session
 from shortlist.api.mappers import group_sightings, to_detail, to_summary
 from shortlist.api.schemas import JobDetail, JobSummary, Page, TodayBatch
-from shortlist.db.models import JobPostingRow, PostingSightingRow, utcnow
+from shortlist.db.models import (
+    ApplicationEventRow,
+    JobPostingRow,
+    PostingSightingRow,
+    utcnow,
+)
 from shortlist.schema.enums import ApplicationStatus, ScoreBand
 from shortlist.settings import get_settings
+from shortlist.tracking.state import can_move
 
 router = APIRouter(prefix="/jobs", tags=["jobs"])
 
@@ -230,6 +236,60 @@ async def skip(
     row.filter_flags = flags
     row.updated_at = utcnow()
     session.add(row)
+    await session.commit()
+    await session.refresh(row)
+    return to_summary(row, [])
+
+
+@router.post("/{job_id}/submitted", response_model=JobSummary)
+async def mark_submitted(
+    job_id: uuid.UUID,
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> JobSummary:
+    """Record that the user submitted this application himself.
+
+    The closing half of the design decision this whole system is built around.
+    Nothing here submits anything, so the only way an application becomes
+    ``submitted`` is a person telling it so after clicking the button. That is
+    also what makes the analytics honest: every number on that page is anchored
+    to a submission a human performed and reported.
+
+    Idempotent. Pressing it twice is something a person will do, and the second
+    press should not write a second event and skew the funnel.
+    """
+    row = await session.get(JobPostingRow, job_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="no posting with that id")
+
+    current = ApplicationStatus(row.status)
+    if current is ApplicationStatus.SUBMITTED:
+        return to_summary(row, [])
+    if not can_move(current, ApplicationStatus.SUBMITTED):
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                f"this application is {current.value}, which is past or outside submitted. "
+                f"Nothing was changed."
+            ),
+        )
+
+    now = utcnow()
+    row.status = ApplicationStatus.SUBMITTED.value
+    row.updated_at = now
+    session.add(row)
+    session.add(
+        ApplicationEventRow(
+            job_id=row.id,
+            kind="submitted_by_user",
+            from_status=current.value,
+            to_status=ApplicationStatus.SUBMITTED.value,
+            summary="submitted by hand, reported from the dashboard",
+            detail={"reported_by": "user"},
+            source_ref=f"submitted:{row.id}",
+            source="dashboard",
+            occurred_at=now,
+        )
+    )
     await session.commit()
     await session.refresh(row)
     return to_summary(row, [])

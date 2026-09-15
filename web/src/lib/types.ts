@@ -264,3 +264,123 @@ export interface PreparedDetail extends PreparedSummary {
   cover_letter: CoverLetter;
   open_questions: string[];
 }
+
+export interface AnalyticsCohort {
+  label: string;
+  applications: number;
+  responses: number;
+  positive: number;
+  response_rate: number | null;
+  positive_rate: number | null;
+  reliable: boolean;
+  note: string;
+}
+
+export interface Analytics {
+  generated_at: string;
+  min_sample: number;
+  funnel: { stage: string; count: number; from_previous: number | null; from_top: number | null }[];
+  response_rate: {
+    overall: AnalyticsCohort;
+    by_source: AnalyticsCohort[];
+    by_band: AnalyticsCohort[];
+    by_salary_posted: AnalyticsCohort[];
+    by_days_live_when_applied: AnalyticsCohort[];
+    by_resume_variant: AnalyticsCohort[];
+  };
+  time_to_response: {
+    count: number;
+    median_days: number | null;
+    p25_days: number | null;
+    p75_days: number | null;
+    distribution: { bucket: string; count: number }[];
+    reliable: boolean;
+  };
+  keyword_coverage: {
+    points: {
+      job_id: string;
+      company: string;
+      coverage_after: number;
+      coverage_before: number;
+      variant: string;
+      responded: boolean;
+      score: number | null;
+    }[];
+    mean_coverage_when_answered: number | null;
+    mean_coverage_when_silent: number | null;
+    reliable: boolean;
+    note: string;
+  };
+  volume: { week: string; applications: number; responses: number }[];
+  fill_reliability: {
+    vendor: string;
+    runs: number;
+    filled_anything: number;
+    mean_fields_filled: number;
+    mean_left_for_you: number;
+    blocked: number;
+    submitted: number;
+  }[];
+  caveats: string[];
+}
+
+export interface DigestItem {
+  job_id: string;
+  company: string;
+  title: string;
+  score?: number;
+  days_old?: number;
+  platform?: string | null;
+  due_in_days?: number;
+  days_since?: number;
+  days_since_submitted?: number;
+}
+
+export interface DigestPayload {
+  generated_at: string;
+  window_hours: number;
+  new_tier_a: DigestItem[];
+  assessment_deadlines: DigestItem[];
+  stale_applications: DigestItem[];
+  follow_ups_waiting: DigestItem[];
+  needs_review: number;
+  empty: boolean;
+  markdown: string;
+}
+
+export interface FollowUp {
+  id: number;
+  job_id: string;
+  company: string;
+  title: string;
+  subject: string;
+  body: string;
+  days_since_submitted: number;
+  dismissed: boolean;
+  sent_by_user: boolean;
+  can_be_sent_by_this_system: false;
+  created_at: string;
+}
+
+export interface ReviewMessage {
+  message_id: string;
+  sender: string;
+  subject: string;
+  snippet: string;
+  classification: string;
+  confidence: number;
+  classification_reason: string;
+  match_reason: string;
+  job_id: string | null;
+  received_at: string | null;
+}
+
+export interface TimelineEvent {
+  kind: string;
+  from_status: string | null;
+  to_status: string | null;
+  summary: string;
+  detail: Record<string, unknown>;
+  source: string;
+  occurred_at: string;
+}

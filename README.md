@@ -26,7 +26,27 @@ one of the seven breaking every couple of months.
 **Workday needs manual completion often.** It requires an account per employer
 tenant, uses a multi-step wizard, and its resume parser overwrites fields you
 already typed. Expect to finish roughly a third of Workday applications by hand.
-See [docs/ats-notes.md](docs/ats-notes.md).
+See [docs/ats-notes.md](docs/ats-notes.md) and
+[docs/fill-driver.md](docs/fill-driver.md).
+
+**Four ATS vendors are detected and not filled.** BambooHR, iCIMS, Taleo, and
+anything else. The driver opens the tab, says which vendor it is, and flags the
+whole application rather than half filling it from guessed selectors. iCIMS
+renders inside a per-tenant iframe and Taleo generates element ids that change
+between sessions, so a stable field map for either is not achievable from
+selectors alone.
+
+**The reply classifier is a rule set and it will be wrong sometimes.** It reads
+the thirty or so sentences that rejections, invitations and assessment requests
+are actually written with. Every classification records the phrase that produced
+it, and anything it cannot place goes to a review queue rather than being
+dropped, but a reply written unusually will land in the wrong column and you
+will have to move it.
+
+**The analytics page needs dozens of applications before it means anything.**
+Every breakdown on it carries its count, and anything under eight applications
+renders as a count rather than a percentage, on purpose. It is built and waiting
+rather than useful on day one.
 
 **Requirement extraction is a language model and gets it wrong sometimes.** A
 posting will occasionally come back with a required skill it never asked for, or
@@ -53,8 +73,8 @@ under "asked for and not on the resume". That list is the useful output. See
 section lists everything you have and is always rendered in full, so an ATS
 keyword filter sees close to complete coverage whether tailoring ran or not.
 The number that moves is coverage inside the summary and the selected bullets,
-which is what a human reads. Both are stored so the Phase 3 analytics can put
-them against response rate rather than assuming.
+which is what a human reads. Both are stored and the analytics page puts them
+against reply rate rather than assuming.
 
 **No amount of automation fixes a resume that is not competitive for the role.**
 This system finds postings faster and applies to them more consistently. It does
@@ -91,14 +111,20 @@ PREPARE     a resume tailored to the posting from bullets you wrote, an answer
             sheet for the form, and a cover letter assembled from your own
             material, validated and rendered to DOCX and PDF
 
-FILL        Playwright against your own Chrome profile: fill, screenshot,
-            stop at submit                                              (Phase 3)
+FILL        Playwright against your own Chrome profile: detect the ATS, fill
+            every field it is sure of, outline the ones it is not, screenshot,
+            and stop at submit
 
-TRACK       Gmail watcher classifies replies, state machine, analytics   (Phase 3)
+TRACK       reads replies on a read-only Gmail scope, classifies them, moves
+            the application, and tells you what has a deadline on it
+
+MEASURE     the funnel, reply rate by source and band and posting age, time to
+            reply, keyword coverage against reply rate, and which ATS the fill
+            driver is actually worth using on
 ```
 
-Phases 1 and 2 are complete: everything through PREPARE, plus the read API and
-the Today, Pipeline and Job detail pages. Phase 3 is not built yet.
+All three phases are complete: everything above, plus the API and the Today,
+Pipeline, Job detail, Inbox and Analytics pages.
 
 ---
 
@@ -117,8 +143,16 @@ the Today, Pipeline and Job detail pages. Phase 3 is not built yet.
   file changes that.
 - **No mass-apply mode.** No "apply to everything above 50" button. The daily
   prepared batch is capped at 25, configurable down and not up.
-- **No sending email.** The Gmail scope is read-only, permanently, which is why
-  the Phase 3 follow-up drafting can only put text on a dashboard.
+- **No sending email.** The Gmail scope is read-only, permanently. The follow-up
+  feature is a draft on a dashboard with a copy button, and the daily digest is
+  a file, because neither can be anything else.
+- **No clicking submit.** Every click in the browser package goes through one
+  function that refuses a submit control by type, by role, by label, by
+  identifier and by visible text, and that function has no parameter to turn it
+  off. Pressing Enter in a form, calling `form.submit()` from script, and
+  launching the browser headless are each separately forbidden by a test.
+- **No ticking a consent or attestation checkbox.** "I certify that the
+  information provided is true and complete" is a statement you make personally.
 - **No storing your passwords.** The browser profile holds your sessions; the
   system never sees a credential.
 - **No fabricated resume content.** The tailoring engine selects and orders
@@ -137,12 +171,12 @@ the Today, Pipeline and Job detail pages. Phase 3 is not built yet.
 
 ## Setup
 
-Needs Python 3.12, `uv`, Node 20 or later, a Postgres 16, and LibreOffice for
-the DOCX to PDF step.
+Needs Python 3.12, `uv`, Node 20 or later, a Postgres 16, LibreOffice for the
+DOCX to PDF step, and a Chrome you can point at a second profile.
 
 ```bash
 git clone <this repo> && cd shortlist
-uv sync
+uv sync --extra browser       # the browser is an extra: the cron does not need one
 cp .env.example .env          # then fill it in
 
 docker compose up -d db       # or point SHORTLIST_DATABASE_URL at your own
@@ -154,6 +188,9 @@ uv run shortlist ingest       # one run
 
 uv run shortlist check-profile  # what is still missing from your master resume and profile
 uv run shortlist prepare        # tailor the batch: resume, answer sheet, letter
+uv run shortlist fill           # open each one and fill it. Never submits.
+uv run shortlist track          # read replies, move applications along
+uv run shortlist digest         # what is new and what has a deadline
 
 uv run shortlist serve        # the API on :8000
 
@@ -191,6 +228,7 @@ four layers into an adapter on a 3am cron run.
 | `config/profile.yaml` | every answer a form keeps asking for |
 | `config/approved_answers.yaml` | your text for the open questions, reused verbatim |
 | `config/eeo_override.yaml` | gitignored, absent by default, and the only way a demographic question gets answered |
+| `config/ats_maps/*.yaml` | selectors per ATS vendor, edited when a vendor ships a redesign |
 
 Every adapter that needs a credential disables itself with a message naming the
 variable when it is missing, and the run report shows it as `disabled` rather
@@ -226,14 +264,17 @@ packages/shortlist-core/src/shortlist/
   dedupe/         the key, the merge policy, agency repost detection
   extract/        requirement extraction and the skill vocabulary
   score/          hard filters, the weighted scorer, the explanation builder
-  pipeline/       the ingestion run, partial posting enrichment, preparing a batch
+  pipeline/       the ingestion run, enrichment, preparing a batch, filling, the digest
   tailor/         the master resume, bullet selection, DOCX and PDF, the no-invention guard
   answers/        the profile, the answer sheet matcher, cover letters, the answer library
+  browser/        the fill driver: ATS detection, field maps, the click guard, Workday
+  tracking/       reply classification, application matching, the state machine, follow ups
   api/            FastAPI read routes
   testing/        the replay transport the fixture tests and the offline run use
 web/              Next.js dashboard
+config/ats_maps/  one file of selectors per ATS vendor
 docs/             setting up alerts, adding a source, ATS quirks, scoring,
-                  tailoring, the answer sheet
+                  tailoring, the answer sheet, the fill driver, tracking
 ```
 
 ---
@@ -246,6 +287,7 @@ uv run mypy packages/shortlist-core/src tests scripts
 uv run pytest -q                        # needs a Postgres; see tests/conftest.py
 uv run pytest tests/test_no_submit.py   # the rules that do not bend
 uv run pytest tests/test_tailoring.py   # including the no-invention boundary
+uv run pytest tests/test_browser.py     # the driver, against saved forms
 ```
 
 CI runs the no-submit check first and on its own, so it fails in twenty seconds
@@ -253,9 +295,12 @@ rather than after the full suite. It covers both hard rules: no code path that
 submits, and no code path in the tailoring packages that can reach a language
 model.
 
-The tailoring tests need LibreOffice on PATH to produce a PDF and skip without
-it. Do not let them stay skipped: `test_tailoring_never_invents_content` is the
-test that keeps the resume honest.
+The tailoring tests need LibreOffice on PATH and the driver tests need Chromium,
+and both skip without them. Do not let either stay skipped:
+`test_tailoring_never_invents_content` is what keeps the resume honest, and the
+Workday test is what proves the driver stops at a button that changes its own
+label. CI installs both and then asserts that neither test reported as skipped,
+because a green build that proved nothing is worse than a red one.
 
 ### Testing notes
 
@@ -285,9 +330,20 @@ Two tables are worth keeping even if you drop everything else.
 `requirement_cache` and `embedding_cache` are keyed by content hash, so restoring
 them means a rebuild from scratch costs no extraction and no encoding.
 
+Two more are worth keeping because they cannot be rebuilt at all.
+`application_event` is append only and is the source of every number on the
+analytics page, and `inbound_message` is the record of what companies actually
+said. A posting can be re-ingested; a reply from March cannot.
+
+The generated resumes and screenshots under `var/artifacts` are reproducible
+from the master resume and the posting, so they are not in the dump. If you want
+the exact PDF an employer received, keep the file rather than expecting a
+rebuild to match it byte for byte.
+
 Everything the dashboard shows is also available as JSON from the API, so a
 `curl` against `/jobs?limit=200&include_filtered=true&include_closed=true` is a
-complete export of what the system knows.
+complete export of the postings, and `/analytics` is a complete export of what
+happened to the applications.
 
 ---
 

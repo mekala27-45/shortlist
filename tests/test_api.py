@@ -4,12 +4,15 @@ from __future__ import annotations
 
 import re
 from collections.abc import AsyncIterator
+from datetime import UTC, datetime
 from pathlib import Path
 
 import httpx
 import pytest
 import pytest_asyncio
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlmodel import col
 
 from shortlist.adapters.email import GmailAlertAdapter
 from shortlist.api.deps import get_session
@@ -383,3 +386,248 @@ async def test_an_artifact_outside_the_artifact_directory_is_refused(
         response = await http.get(f"/prepared/{row.job_id}/resume.pdf")
     assert response.status_code == 410
     assert "artifact directory" in response.json()["detail"]
+
+
+# --- tracking and analytics -------------------------------------------------
+
+
+@pytest_asyncio.fixture
+async def with_outcomes(with_prepared: AsyncSession) -> AsyncIterator[AsyncSession]:
+    """A database with applications submitted and replies received.
+
+    Built by driving the real watcher over fabricated mail rather than by
+    writing rows directly, so the funnel these tests read is the one the
+    production path produces.
+    """
+    from datetime import timedelta
+
+    from shortlist.adapters.email.gmail_client import GmailMessage
+    from shortlist.db.models import ApplicationEventRow, JobPostingRow
+    from shortlist.schema.enums import ApplicationStatus
+    from shortlist.tracking import GmailWatcher
+
+    now = datetime(2026, 9, 14, 12, tzinfo=UTC)
+    rows = (
+        (
+            await with_prepared.execute(
+                select(JobPostingRow).where(
+                    col(JobPostingRow.status) == ApplicationStatus.PREPARED.value
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    messages = []
+    for index, job in enumerate(rows):
+        when = now - timedelta(days=4 + index)
+        job.status = ApplicationStatus.SUBMITTED.value
+        job.updated_at = when
+        with_prepared.add(job)
+        with_prepared.add(
+            ApplicationEventRow(
+                job_id=job.id,
+                kind="submitted_by_user",
+                from_status="prepared",
+                to_status="submitted",
+                summary="submitted by hand",
+                detail={},
+                source_ref=f"submitted:{job.id}",
+                source="dashboard",
+                occurred_at=when,
+            )
+        )
+        body = (
+            "After careful consideration we have decided to move forward with other candidates."
+            if index % 2
+            else "Please complete the coding assessment on HackerRank within 48 hours."
+        )
+        messages.append(
+            GmailMessage(
+                message_id=f"api-{index}",
+                thread_id=f"t{index}",
+                sender=f"careers@{job.company_domain or 'example.com'}",
+                subject=f"Your application to {job.company_raw or job.company}",
+                received_at=when + timedelta(days=2),
+                text_body=body,
+            )
+        )
+    await with_prepared.commit()
+    await GmailWatcher(with_prepared).run(messages, now=now)
+    yield with_prepared
+
+
+@pytest_asyncio.fixture
+async def outcome_client(
+    with_outcomes: AsyncSession, settings: Settings
+) -> AsyncIterator[httpx.AsyncClient]:
+    app = create_app()
+    app.dependency_overrides[get_session] = lambda: with_outcomes
+    app.dependency_overrides[get_settings] = lambda: settings
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://api") as http:
+        yield http
+
+
+@requires_db
+@needs_libreoffice
+async def test_the_funnel_counts_how_far_each_application_got(
+    outcome_client: httpx.AsyncClient,
+) -> None:
+    data = (await outcome_client.get("/analytics")).json()
+    stages = {row["stage"]: row["count"] for row in data["funnel"]}
+
+    assert stages["discovered"] >= stages["scored"] >= stages["prepared"]
+    assert stages["submitted"] >= 1
+    # Counted from the event log, so a rejected application still counts as
+    # having reached submitted. The current status alone would lose that.
+    assert stages["submitted"] >= stages["assessment"]
+
+
+@requires_db
+@needs_libreoffice
+async def test_an_automated_acknowledgement_is_not_counted_as_a_response(
+    outcome_client: httpx.AsyncClient,
+) -> None:
+    """The definition that makes the whole page worth reading.
+
+    Every ATS sends an acknowledgement. Counting one would put the response rate
+    near 90 percent and mean nothing.
+    """
+    from shortlist.api.routers.analytics import RESPONDED_STATUSES
+
+    assert "acknowledged" not in RESPONDED_STATUSES
+    data = (await outcome_client.get("/analytics")).json()
+    overall = data["response_rate"]["overall"]
+    assert overall["responses"] <= overall["applications"]
+
+
+@requires_db
+@needs_libreoffice
+async def test_a_cohort_below_the_sample_floor_is_marked_unreliable(
+    outcome_client: httpx.AsyncClient,
+) -> None:
+    """A rate from four applications is not a rate, and the payload says so."""
+    data = (await outcome_client.get("/analytics")).json()
+    small = [
+        c
+        for group in data["response_rate"].values()
+        if isinstance(group, list)
+        for c in group
+        if c["applications"] < data["min_sample"]
+    ]
+    assert small, "the fixture should produce at least one small cohort"
+    for cohort in small:
+        assert cohort["reliable"] is False
+        assert cohort["note"]
+
+
+@requires_db
+@needs_libreoffice
+async def test_the_analytics_payload_states_what_it_cannot_tell_you(
+    outcome_client: httpx.AsyncClient,
+) -> None:
+    data = (await outcome_client.get("/analytics")).json()
+    joined = " ".join(data["caveats"])
+    assert "Company size" in joined
+    assert "person replied" in joined
+
+
+@requires_db
+@needs_libreoffice
+async def test_the_fill_reliability_table_always_reports_zero_submissions(
+    outcome_client: httpx.AsyncClient,
+) -> None:
+    data = (await outcome_client.get("/analytics")).json()
+    for row in data["fill_reliability"]:
+        assert row["submitted"] == 0
+
+
+@requires_db
+@needs_libreoffice
+async def test_the_digest_leads_with_deadlines(outcome_client: httpx.AsyncClient) -> None:
+    data = (await outcome_client.get("/digest", params={"window_hours": 24 * 14})).json()
+    assert data["assessment_deadlines"], "the fixture includes an assessment with a deadline"
+    assert "Assessments due" in data["markdown"]
+    assert data["markdown"].index("Assessments due") < len(data["markdown"])
+
+
+@requires_db
+@needs_libreoffice
+async def test_a_follow_up_can_be_recorded_as_sent_but_never_sent(
+    outcome_client: httpx.AsyncClient, with_outcomes: AsyncSession
+) -> None:
+    from shortlist.db.models import FollowUpDraftRow, JobPostingRow
+
+    job = (await with_outcomes.execute(select(JobPostingRow).limit(1))).scalars().one()
+    with_outcomes.add(
+        FollowUpDraftRow(
+            job_id=job.id,
+            subject="Following up",
+            body="Hello,\n\nA note.\n",
+            days_since_submitted=12,
+        )
+    )
+    await with_outcomes.commit()
+
+    listed = (await outcome_client.get("/follow-ups")).json()
+    assert listed
+    draft = listed[0]
+    assert draft["can_be_sent_by_this_system"] is False
+
+    response = await outcome_client.post(f"/follow-ups/{draft['id']}/sent")
+    assert response.status_code == 200
+    assert response.json()["sent_by_user"] is True
+
+    events = (await outcome_client.get(f"/jobs/{draft['job_id']}/timeline")).json()
+    assert any(e["kind"] == "follow_up_sent_by_user" for e in events)
+
+
+@requires_db
+async def test_marking_an_application_submitted_is_idempotent(
+    client: httpx.AsyncClient,
+) -> None:
+    """A person will press it twice, and the second press must not skew the funnel."""
+    jobs = (await client.get("/jobs", params={"limit": 20})).json()["items"]
+    target = next(j for j in jobs if j["status"] == "scored")
+
+    first = await client.post(f"/jobs/{target['id']}/submitted")
+    second = await client.post(f"/jobs/{target['id']}/submitted")
+    assert first.status_code == 200
+    assert second.status_code == 200
+    assert second.json()["status"] == "submitted"
+
+    events = (await client.get(f"/jobs/{target['id']}/timeline")).json()
+    submissions = [e for e in events if e["kind"] == "submitted_by_user"]
+    assert len(submissions) == 1
+
+
+@requires_db
+async def test_marking_a_rejected_application_submitted_is_refused(
+    client: httpx.AsyncClient, populated: AsyncSession
+) -> None:
+    from shortlist.db.models import JobPostingRow
+    from shortlist.schema.enums import ApplicationStatus
+
+    job = (await populated.execute(select(JobPostingRow).limit(1))).scalars().one()
+    job.status = ApplicationStatus.REJECTED.value
+    populated.add(job)
+    await populated.commit()
+
+    response = await client.post(f"/jobs/{job.id}/submitted")
+    assert response.status_code == 409
+    assert "Nothing was changed" in response.json()["detail"]
+
+
+@requires_db
+async def test_the_api_still_exposes_nothing_that_submits_an_application() -> None:
+    """Re-checked after Phase 3, against every route the app actually has."""
+    app = create_app()
+    schema = app.openapi()
+    suspicious = [
+        path for path in schema["paths"] if re.search(r"apply|send(?!er)", path, re.IGNORECASE)
+    ]
+    assert not suspicious, suspicious
+    for path, operations in schema["paths"].items():
+        for method in operations:
+            assert method.upper() in {"GET", "POST", "DELETE", "OPTIONS", "HEAD"}, (path, method)

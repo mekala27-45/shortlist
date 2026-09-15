@@ -1,0 +1,99 @@
+# Lever.
+#
+# One name field rather than first and last, which is why first_name and
+# last_name are absent here and full_name carries answer_key legal_name. A
+# driver that splits a name to fill two boxes on a form that has one is a driver
+# that will eventually put "Ajay Mekala" in a box labelled "Company".
+#
+# The URL shape is jobs.lever.co/{company}/{id}/apply, and the form is also
+# embedded on employer sites through lever-jobs-embed, so both are detected.
+
+vendor: lever
+
+url_patterns:
+  - jobs.lever.co
+  - jobs.eu.lever.co
+  - hire.lever.co
+
+dom_signatures:
+  - "form.application-form"
+  - "div.application-form"
+  - "input[name='urls[LinkedIn]']"
+  - "div.lever-jobs-embed"
+
+form_selector: "form.application-form, form[action*='lever'], form"
+
+fields:
+  full_name:
+    selectors:
+      - "input[name='name']"
+      - "#name"
+      - "input[autocomplete='name']"
+    kind: text
+    answer_key: legal_name
+    required_by_form: true
+  email:
+    selectors:
+      - "input[name='email']"
+      - "#email"
+      - "input[type='email']"
+    kind: email
+    required_by_form: true
+  phone:
+    selectors:
+      - "input[name='phone']"
+      - "#phone"
+      - "input[type='tel']"
+    kind: phone
+  current_company:
+    selectors:
+      - "input[name='org']"
+      - "#org"
+    kind: text
+    answer_key: current_company
+    note: >-
+      Deliberately has no answer in the profile. It is a fact about employment
+      that changes, and the answer sheet does not hold it, so the field is
+      flagged rather than filled.
+  resume:
+    selectors:
+      - "input[type='file'][name='resume']"
+      - "input[type='file']#resume-upload-input"
+      - "input[type='file']"
+    kind: file
+    required_by_form: true
+  linkedin:
+    selectors:
+      - "input[name='urls[LinkedIn]']"
+      - "input[name='urls[Linkedin]']"
+    kind: url
+  github:
+    selectors:
+      - "input[name='urls[GitHub]']"
+      - "input[name='urls[Github]']"
+    kind: url
+  portfolio:
+    selectors:
+      - "input[name='urls[Portfolio]']"
+      - "input[name='urls[Other]']"
+    kind: url
+  cover_letter:
+    selectors:
+      - "textarea[name='comments']"
+      - "#additional-information"
+    kind: textarea
+
+question_container: ".application-question, .application-field, li.template-record"
+question_label: ".application-label, label"
+
+submit_selectors:
+  - "button[type='submit']"
+  - ".template-btn-submit"
+  - "input[type='submit']"
+
+eeo_container: ".application-eeo, div[data-qa='eeo']"
+
+notes: >-
+  Lever's custom questions render as cards with names like
+  cards[uuid][field0], so the label text is the only way to identify them. That
+  is exactly what the generic question pass is for.

@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Acme - AI/ML Engineer</title></head>
+<body>
+<div data-automation-id="applyFlowPage">
+  <h2 data-automation-id="pageHeader">My Information</h2>
+
+  <div data-automation-id="formField" id="step1">
+    <div data-automation-id="legalNameSection">
+      <label for="fn">First Name</label>
+      <input data-automation-id="legalNameSection_firstName" id="fn" type="text">
+      <label for="ln">Last Name</label>
+      <input data-automation-id="legalNameSection_lastName" id="ln" type="text">
+    </div>
+    <label for="em">Email Address</label>
+    <input data-automation-id="email" id="em" type="email">
+    <label for="ph">Phone Number</label>
+    <input data-automation-id="phone-number" id="ph" type="tel">
+    <label for="a1">Address Line 1</label>
+    <input data-automation-id="addressSection_addressLine1" id="a1" type="text">
+    <label for="ct">City</label>
+    <input data-automation-id="addressSection_city" id="ct" type="text">
+    <label for="pc">Postal Code</label>
+    <input data-automation-id="addressSection_postalCode" id="pc" type="text">
+    <label for="rs">Resume</label>
+    <input data-automation-id="file-upload-input-ref" id="rs" type="file">
+  </div>
+
+  <div data-automation-id="formField" id="step2" hidden>
+    <label for="q1">How did you hear about us?</label>
+    <input id="q1" type="text">
+    <label for="q2">Are you legally authorized to work in the United States?</label>
+    <select id="q2"><option value="">Select</option><option>Yes</option><option>No</option></select>
+  </div>
+
+  <div data-automation-id="selfIdentificationSection" id="step3" hidden>
+    <label for="g">Gender</label>
+    <select id="g"><option value="">Select</option><option>Male</option><option>Female</option>
+      <option>I do not wish to answer</option></select>
+  </div>
+
+  <button data-automation-id="bottom-navigation-next-button" aria-label="Next" type="button"
+          onclick="advance()">Next</button>
+
+  <script>
+    // Workday's wizard: the same button advances the steps, and on the last one
+    // it is relabelled Submit. That relabelling is the whole reason the driver
+    // reads the label before every press.
+    var step = 1;
+    function advance() {
+      var button = document.querySelector("[data-automation-id='bottom-navigation-next-button']");
+      if (step === 1) {
+        document.getElementById("step1").hidden = true;
+        document.getElementById("step2").hidden = false;
+        step = 2;
+      } else if (step === 2) {
+        document.getElementById("step2").hidden = true;
+        document.getElementById("step3").hidden = false;
+        step = 3;
+        button.textContent = "Submit";
+        button.setAttribute("aria-label", "Submit");
+      } else {
+        document.body.setAttribute("data-submitted", "true");
+      }
+    }
+  </script>
+</div>
+</body></html>

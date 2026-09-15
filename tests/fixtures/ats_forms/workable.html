@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Tecton - MLOps Engineer</title></head>
+<body>
+<div data-ui="application-form">
+  <form data-ui="application-form" method="post" enctype="multipart/form-data">
+    <div data-ui="question"><label for="firstname">First name *</label>
+      <input id="firstname" name="firstname" data-ui="firstname" type="text" required></div>
+    <div data-ui="question"><label for="lastname">Last name *</label>
+      <input id="lastname" name="lastname" data-ui="lastname" type="text" required></div>
+    <div data-ui="question"><label for="email">Email *</label>
+      <input id="email" name="email" data-ui="email" type="email" required></div>
+    <div data-ui="question"><label for="phone">Phone</label>
+      <input id="phone" name="phone" data-ui="phone" type="tel"></div>
+    <div data-ui="question"><label for="address">Location</label>
+      <input id="address" name="address" data-ui="address" type="text" autocomplete="off"></div>
+    <div data-ui="question"><label for="resume">Resume *</label>
+      <input id="resume" name="resume" data-ui="resume" type="file" required></div>
+    <div data-ui="question"><label for="coverLetter">Cover letter</label>
+      <textarea id="coverLetter" name="coverLetter" data-ui="cover-letter" rows="8"></textarea></div>
+    <div data-ui="question"><label for="q_linkedin">LinkedIn profile</label>
+      <input id="q_linkedin" name="q_linkedin_url" type="text"></div>
+    <div data-ui="question"><label for="q_notice">What is your notice period?</label>
+      <input id="q_notice" name="q_notice" type="text"></div>
+    <div data-ui="question"><label for="q_remote">Are you willing to relocate?</label>
+      <select id="q_remote" name="q_remote"><option value="">Select</option><option>Yes</option><option>No</option></select></div>
+    <div data-ui="question"><label for="q_gdpr">
+      <input type="checkbox" id="q_gdpr" name="q_gdpr">
+      I agree to the processing of my personal data in line with the privacy policy.</label></div>
+    <button type="submit" data-ui="submit-application">Submit application</button>
+  </form>
+</div>
+</body></html>

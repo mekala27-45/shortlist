@@ -1,0 +1,76 @@
+# Ashby.
+#
+# A React application, which changes two things. The fields carry generated ids
+# prefixed _systemfield_, and setting an input's value directly does nothing
+# because React tracks its own state: every fill has to go through real typing
+# so the change events fire. The driver does that for every vendor anyway, and
+# this is the one where skipping it fails silently rather than loudly.
+#
+# Selects here are comboboxes: a text input with a listbox below it. Kind
+# combobox rather than select, because they need a different interaction.
+
+vendor: ashby
+
+url_patterns:
+  - jobs.ashbyhq.com
+  - ashbyhq.com/application
+
+dom_signatures:
+  - "div[class*='ashby-application-form']"
+  - "input[id^='_systemfield_name']"
+  - "form[class*='ashby']"
+
+form_selector: "form, div[class*='ashby-application-form']"
+
+fields:
+  full_name:
+    selectors:
+      - "input[id^='_systemfield_name']"
+      - "input[name='_systemfield_name']"
+      - "input[aria-label='Name']"
+    kind: text
+    answer_key: legal_name
+    required_by_form: true
+  email:
+    selectors:
+      - "input[id^='_systemfield_email']"
+      - "input[name='_systemfield_email']"
+      - "input[type='email']"
+    kind: email
+    required_by_form: true
+  phone:
+    selectors:
+      - "input[id^='_systemfield_phone']"
+      - "input[name='_systemfield_phone']"
+      - "input[type='tel']"
+    kind: phone
+  resume:
+    selectors:
+      - "input[type='file'][id^='_systemfield_resume']"
+      - "input[type='file']"
+    kind: file
+    required_by_form: true
+  linkedin:
+    selectors:
+      - "input[id*='linkedin' i]"
+      - "input[aria-label*='LinkedIn' i]"
+    kind: url
+  github:
+    selectors:
+      - "input[id*='github' i]"
+      - "input[aria-label*='GitHub' i]"
+    kind: url
+
+question_container: "div[class*='_fieldEntry'], div[class*='ashby-application-form-field-entry']"
+question_label: "label"
+
+submit_selectors:
+  - "button[type='submit']"
+  - "button[class*='submit' i]"
+
+eeo_container: "div[class*='demographic' i], fieldset[class*='eeo' i]"
+
+notes: >-
+  Ashby renders the file input visually hidden behind a styled button. Setting
+  files on the hidden input works; clicking the button opens a native dialog
+  that Playwright cannot see, so the driver never clicks it.

@@ -4,6 +4,9 @@ shortlist seed            load config/companies.yaml into the watchlist
 shortlist resolve-ats     probe ATS endpoints for every watchlist company
 shortlist ingest          one ingestion run
 shortlist prepare         tailor a resume, answer sheet and letter for the batch
+shortlist fill            open each prepared application and fill it. Never submits.
+shortlist track           read replies, classify them, move applications along
+shortlist digest          what is new and what has a deadline, as markdown and JSON
 shortlist check-profile   validate the master resume and profile, and say what is missing
 shortlist report          print the last run
 shortlist gmail-auth      the one time Gmail consent flow, read-only scope
@@ -290,6 +293,143 @@ def prepare(
             json_report.parent.mkdir(parents=True, exist_ok=True)
             json_report.write_text(json.dumps(report_data.as_dict(), indent=2), encoding="utf-8")
             typer.echo(f"report written to {json_report}")
+        await dispose_engine(settings)
+
+    asyncio.run(run())
+
+
+@app.command()
+def fill(
+    limit: Annotated[int, typer.Option(help="How many applications to open")] = 10,
+    json_report: Annotated[
+        Path | None, typer.Option(help="Write the run report here as JSON")
+    ] = None,
+) -> None:
+    """Open each prepared application in your browser and fill the form.
+
+    Fills, screenshots, and stops. It does not click submit, there is no flag
+    that makes it, and the tabs are left open so you can read each one and
+    submit it yourself.
+
+    Runs against the Chrome profile in SHORTLIST_BROWSER_PROFILE_DIR, on screen,
+    never headless. Use a second profile signed into the ATS accounts you have,
+    not your daily one.
+    """
+    settings = _boot()
+
+    async def run() -> None:
+        from shortlist.db.session import dispose_engine, session_scope
+        from shortlist.pipeline.fill import FillService, outcome_line
+
+        async with session_scope(settings) as session:
+            service = FillService(session, settings=settings)
+            report_data = await service.run(limit=limit, json_report=json_report)
+
+        if not report_data.results:
+            typer.echo("\nNothing prepared is waiting to be filled. Run 'shortlist prepare' first.")
+            await dispose_engine(settings)
+            return
+
+        typer.echo(f"\n{len(report_data.results)} applications opened\n")
+        for _, company, result in report_data.results:
+            typer.echo(outcome_line(company, result.url[:38], result))
+            for item in result.attention[:6]:
+                label = item.label or item.name
+                typer.echo(f"      {label[:40]:<42} {item.reason[:70]}")
+        typer.echo(
+            "\nNothing was submitted. The tabs are open: read each form, fill in anything "
+            "outlined in red, and click submit yourself."
+        )
+        if json_report is not None:
+            typer.echo(f"report written to {json_report}")
+        await dispose_engine(settings)
+
+    asyncio.run(run())
+
+
+@app.command()
+def track(
+    days: Annotated[int, typer.Option(help="How far back to read the inbox")] = 7,
+    label: Annotated[
+        str | None, typer.Option(help="Gmail label to read; defaults to the whole inbox")
+    ] = None,
+    json_report: Annotated[Path | None, typer.Option(help="Write the report here")] = None,
+) -> None:
+    """Read replies to your applications and move them along.
+
+    Read only, on the same Gmail scope everything else uses. It cannot send
+    mail, mark anything read, or delete. A message it cannot place goes to a
+    review queue rather than being dropped.
+    """
+    settings = _boot()
+
+    async def run() -> None:
+        from shortlist.adapters.email import GmailClient
+        from shortlist.db.session import dispose_engine, session_scope
+        from shortlist.tracking import GmailWatcher
+
+        client = GmailClient(settings)
+        if not client.configured:
+            typer.echo(
+                "Gmail is not configured. Run 'shortlist gmail-auth' once, then set "
+                "SHORTLIST_GMAIL_CLIENT_SECRET_FILE and SHORTLIST_GMAIL_TOKEN_FILE."
+            )
+            return
+
+        messages = list(client.messages(label=label, days=days))
+        async with session_scope(settings) as session:
+            report_data = await GmailWatcher(session).run(messages)
+
+        typer.echo(
+            f"\n{report_data.seen} messages read, {report_data.already_processed} already "
+            f"seen, {report_data.matched} matched, {report_data.queued_for_review} queued for "
+            f"review"
+        )
+        for label_name, count in sorted(report_data.classified.items(), key=lambda kv: -kv[1]):
+            typer.echo(f"  {label_name:<24} {count}")
+        for line in report_data.transitions:
+            typer.echo(f"  moved: {line}")
+        if report_data.ghosted:
+            typer.echo(f"  {report_data.ghosted} marked ghosted after 21 days of silence")
+        if report_data.follow_ups_drafted:
+            typer.echo(
+                f"  {report_data.follow_ups_drafted} follow up drafts written to the dashboard. "
+                f"Nothing was sent; this system cannot send mail."
+            )
+        for item in report_data.assessments_due:
+            typer.echo(f"  ASSESSMENT {item['company']} due {item['due'][:10]}")
+        if json_report is not None:
+            json_report.parent.mkdir(parents=True, exist_ok=True)
+            json_report.write_text(json.dumps(report_data.as_dict(), indent=2), encoding="utf-8")
+        await dispose_engine(settings)
+
+    asyncio.run(run())
+
+
+@app.command()
+def digest(
+    window_hours: Annotated[int, typer.Option(help="How far back counts as new")] = 24,
+    out: Annotated[Path, typer.Option(help="Where to write it")] = Path("var/digests"),
+    quiet: Annotated[bool, typer.Option(help="Write the files without printing them")] = False,
+) -> None:
+    """New tier A postings and anything with a deadline on it.
+
+    Written as markdown and JSON rather than emailed, because the Gmail scope is
+    read only and nothing here can send. The ingestion workflow uploads both as
+    run artifacts and the dashboard shows the same content.
+    """
+    settings = _boot()
+
+    async def run() -> None:
+        from shortlist.db.session import dispose_engine, session_scope
+        from shortlist.pipeline.digest import build_digest, write_digest
+
+        async with session_scope(settings) as session:
+            built = await build_digest(session, window_hours=window_hours)
+        markdown_path, json_path = write_digest(built, out)
+        if not quiet:
+            typer.echo(built.as_markdown())
+        typer.echo(f"written to {markdown_path} and {json_path}")
         await dispose_engine(settings)
 
     asyncio.run(run())

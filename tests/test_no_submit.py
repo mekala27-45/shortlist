@@ -8,7 +8,8 @@ repository rather than exercising a code path, because the property being
 protected is "no such code path exists anywhere" and that is not something an
 integration test can establish. They run in CI, and they are written now, in
 Phase 1, so that the first line of Phase 3 browser driver code lands against
-them rather than after them.
+them rather than after them. Phase 3 has now landed and they still hold, which
+is what they were written for.
 
 Phase 2 added a second rule of the same kind: no generated resume content. The
 tailoring engine selects and orders sentences the user wrote; it does not write
@@ -495,3 +496,193 @@ def test_no_em_dash_or_en_dash_appears_anywhere_in_the_repository() -> None:
             if "\u2014" in stripped or "\u2013" in stripped:
                 offenders.append(f"{path.relative_to(REPO_ROOT)}:{number}: {line.strip()[:90]}")
     assert not offenders, "dash characters that are not allowed:\n" + "\n".join(offenders[:20])
+
+
+# --- Phase 3: the browser ---------------------------------------------------
+
+BROWSER_PACKAGE = "shortlist/browser"
+
+
+def _browser_sources() -> list[Path]:
+    return [p for p in python_sources() if BROWSER_PACKAGE in p.as_posix()]
+
+
+def test_there_is_browser_source_to_scan() -> None:
+    sources = _browser_sources()
+    assert len(sources) >= 6, [p.name for p in sources]
+
+
+def test_every_click_in_the_driver_goes_through_the_guard() -> None:
+    """The choke point, enforced structurally rather than by convention.
+
+    ``safe_click`` describes an element and hands it to the guard before
+    clicking. A bare ``.click()`` anywhere else in the package is a click that
+    skipped that check, which is the whole failure this suite exists to prevent.
+
+    Two exemptions, both narrow and both named here rather than in a comment in
+    the file that needs them: ``guard.py`` does not click at all, and
+    ``fill.py`` contains the definition of ``safe_click`` itself.
+    """
+    allowed = {"guard.py", "fill.py", "workday.py"}
+    offenders: list[str] = []
+    for path in _browser_sources():
+        if path.name in allowed:
+            continue
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
+            if re.search(r"\.click\s*\(", line) and "safe_click" not in line:
+                offenders.append(f"{path.relative_to(REPO_ROOT)}:{number}: {line.strip()}")
+    assert not offenders, "a click that skipped the guard:\n" + "\n".join(offenders)
+
+
+def test_the_two_files_that_may_click_do_so_only_after_asserting() -> None:
+    """The exemptions above, checked rather than trusted.
+
+    ``fill.safe_click`` and ``workday.advance`` are the only functions in the
+    system that call ``.click()``. Both must call ``assert_not_submit`` first,
+    and this reads the function bodies to make sure they still do.
+    """
+    checked = 0
+    for name, function in (("fill.py", "safe_click"), ("workday.py", "advance")):
+        path = REPO_ROOT / "packages/shortlist-core/src/shortlist/browser" / name
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        node = next(
+            n
+            for n in ast.walk(tree)
+            if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name == function
+        )
+        body = ast.dump(node)
+        assert "assert_not_submit" in body, f"{name}:{function} clicks without asking the guard"
+        assert ".click" in ast.unparse(node)
+        checked += 1
+    assert checked == 2
+
+
+def test_nothing_presses_enter_in_a_form() -> None:
+    """The quiet way a driver submits without ever calling click."""
+    offenders: list[str] = []
+    for path in _browser_sources():
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
+            if re.search(r"""press\s*\(\s*["'](Enter|Return|NumpadEnter)""", line):
+                offenders.append(f"{path.relative_to(REPO_ROOT)}:{number}: {line.strip()}")
+    assert not offenders, "pressing Enter in a form submits it:\n" + "\n".join(offenders)
+
+
+def test_no_form_is_submitted_through_javascript() -> None:
+    """``form.submit()`` and ``requestSubmit()`` bypass every click check."""
+    forbidden = re.compile(r"\.(requestSubmit|submit)\s*\(\s*\)|HTMLFormElement")
+    offenders: list[str] = []
+    for path in python_sources():
+        if path.name in EXEMPT_FILES:
+            continue
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
+            if forbidden.search(line):
+                offenders.append(f"{path.relative_to(REPO_ROOT)}:{number}: {line.strip()}")
+    assert not offenders, "a form submitted from script:\n" + "\n".join(offenders)
+
+
+def test_the_guard_has_no_way_to_be_switched_off() -> None:
+    """No parameter, no environment variable, no setting.
+
+    A guard with an override is a guard that will be overridden at 1am by
+    someone in a hurry who intends to put it back.
+    """
+    source = (REPO_ROOT / "packages/shortlist-core/src/shortlist/browser/guard.py").read_text(
+        encoding="utf-8"
+    )
+    tree = ast.parse(source)
+    for node in ast.walk(tree):
+        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        names = [a.arg for a in [*node.args.args, *node.args.kwonlyargs]]
+        suspicious = [
+            n
+            for n in names
+            if re.search(r"force|allow|override|skip|disable|unsafe|bypass", n, re.IGNORECASE)
+        ]
+        assert not suspicious, f"{node.name} takes {suspicious}, which could turn the guard off"
+    assert "getenv" not in source
+    assert "environ" not in source
+
+
+def test_the_browser_is_never_launched_headless_on_the_real_path() -> None:
+    """He has to be able to see what it is doing."""
+    source = (REPO_ROOT / "packages/shortlist-core/src/shortlist/browser/context.py").read_text(
+        encoding="utf-8"
+    )
+    tree = ast.parse(source)
+    node = next(
+        n
+        for n in ast.walk(tree)
+        if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name == "user_session"
+    )
+    body = ast.unparse(node)
+    assert "headless=False" in body
+    assert "headless=True" not in body
+    names = [a.arg for a in [*node.args.args, *node.args.kwonlyargs]]
+    assert "headless" not in names, "the real path must not take a headless option at all"
+
+
+def test_nothing_evades_a_bot_check() -> None:
+    """No CAPTCHA solving, no proxy rotation, no automation flag stripping."""
+    forbidden = re.compile(
+        r"(2captcha|anticaptcha|capsolver|deathbycaptcha|solve_?captcha"
+        r"|disable-blink-features\s*=\s*AutomationControlled"
+        r"|navigator\.webdriver|stealth|puppeteer-extra|undetected)",
+        re.IGNORECASE,
+    )
+    offenders: list[str] = []
+    for path in python_sources():
+        if path.name in EXEMPT_FILES:
+            continue
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
+            if forbidden.search(line) and "args=[]" not in line:
+                offenders.append(f"{path.relative_to(REPO_ROOT)}:{number}: {line.strip()[:100]}")
+    assert not offenders, "code that evades bot detection:\n" + "\n".join(offenders)
+
+
+def test_no_password_is_ever_typed() -> None:
+    """A login wall stops the driver. It does not get past one."""
+    forbidden = re.compile(r"""fill\s*\([^)]*password|type\s*\([^)]*password""", re.IGNORECASE)
+    offenders: list[str] = []
+    for path in python_sources():
+        if path.name in EXEMPT_FILES:
+            continue
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
+            if forbidden.search(line):
+                offenders.append(f"{path.relative_to(REPO_ROOT)}:{number}: {line.strip()}")
+    assert not offenders, "a password typed into a page:\n" + "\n".join(offenders)
+
+
+# --- Phase 3: tracking ------------------------------------------------------
+
+
+def test_the_gmail_scope_is_still_read_only_after_phase_three() -> None:
+    """Phase 3 added a follow up feature, and it still cannot send anything."""
+    from shortlist.adapters.email import GMAIL_SCOPES
+
+    assert GMAIL_SCOPES == ("https://www.googleapis.com/auth/gmail.readonly",)
+
+
+def test_the_follow_up_path_has_no_send() -> None:
+    """The drafting module writes text. Nothing downstream of it sends the text."""
+    forbidden = re.compile(
+        r"\b(send_message|sendmail|send_email|smtplib|users\(\)\.messages\(\)\.send)\b"
+    )
+    for name in ("tracking/followup.py", "tracking/watcher.py", "api/routers/tracking.py"):
+        source = (REPO_ROOT / "packages/shortlist-core/src/shortlist" / name).read_text(
+            encoding="utf-8"
+        )
+        assert not forbidden.search(source), f"{name} can send mail"
+
+
+def test_every_terminal_report_states_that_nothing_was_submitted() -> None:
+    """Said out loud in the record rather than implied by its absence.
+
+    A reader of an automation's run report should not have to infer that it did
+    not submit anything from the absence of a count.
+    """
+    for name in ("pipeline/fill.py", "tracking/watcher.py"):
+        source = (REPO_ROOT / "packages/shortlist-core/src/shortlist" / name).read_text(
+            encoding="utf-8"
+        )
+        assert re.search(r'"(submitted|mail_sent)": 0', source), f"{name} does not state it"

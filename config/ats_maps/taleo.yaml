@@ -1,0 +1,20 @@
+# Taleo: detected, not filled.
+#
+# Oracle Taleo predates most of the conventions the other vendors follow: server
+# rendered pages, generated element ids that change between sessions, and a
+# multi page flow behind a login. A stable field map is not achievable from
+# selectors alone.
+
+vendor: taleo
+url_patterns:
+  - taleo.net
+  - tbe.taleo.net
+  - oraclecloud.com/hcmUI
+dom_signatures:
+  - "form[name='dialogForm']"
+  - "div#requisitionDescriptionInterface"
+fields: {}
+submit_selectors:
+  - "input[type='submit']"
+  - "a[id*='Submit']"
+notes: Detection only. Generated ids change between sessions.

@@ -35,6 +35,10 @@ dependencies = [
 
 [project.optional-dependencies]
 embeddings = ["sentence-transformers>=3.2"]
+# The fill driver runs on the user's own machine, not in the ingestion cron, so
+# the browser stays out of the base install. CI installs this extra explicitly,
+# because a driver test that silently skips is worse than one that fails.
+browser = ["playwright>=1.48"]
 
 [project.scripts]
 shortlist = "shortlist.cli:app"

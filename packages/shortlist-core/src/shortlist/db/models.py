@@ -39,6 +39,7 @@ UQ_TARGET_COMPANY = "uq_target_company"
 UQ_SIGHTING_IDENTITY = "uq_sighting_identity"
 UQ_ADAPTER_RUN = "uq_adapter_run"
 UQ_PREPARED_APPLICATION = "uq_prepared_application_job"
+UQ_APPLICATION_EVENT = "uq_application_event_message"
 
 
 def utcnow() -> datetime:
@@ -464,3 +465,155 @@ class PreparedApplicationRow(SQLModel, table=True):
     )
 
     prepared_at: datetime = Field(default_factory=utcnow, sa_column=_ts(nullable=False))
+
+
+class FillRunRow(SQLModel, table=True):
+    """One pass of the fill driver over one posting.
+
+    Kept per attempt rather than per posting, because the interesting question
+    is whether a vendor got harder over time, and that is invisible if a retry
+    overwrites the first try. ``submitted`` is a column and it is always false:
+    the driver cannot set it, and it exists so a query for "did this system ever
+    submit anything" has somewhere to look and gets one answer.
+    """
+
+    __tablename__ = "fill_run"
+    __table_args__ = (
+        Index("ix_fill_run_job", "job_id"),
+        Index("ix_fill_run_started", "started_at"),
+    )
+
+    id: int | None = Field(default=None, primary_key=True)
+    job_id: uuid.UUID = Field(foreign_key="job_posting.id", index=True)
+    ats_vendor: str = Field(sa_column=Column(String(32), nullable=False))
+    detection_confidence: int = Field(
+        default=0, sa_column=Column(Integer, nullable=False, default=0)
+    )
+    detection_reason: str = Field(default="", sa_column=Column(Text, nullable=False, default=""))
+    outcome: str = Field(sa_column=Column(String(32), nullable=False))
+    blocked_by: str | None = Field(default=None, sa_column=Column(String(32)))
+    fields_filled: int = Field(default=0, sa_column=Column(Integer, nullable=False, default=0))
+    filled: list[dict[str, Any]] = Field(
+        default_factory=list, sa_column=Column(JSONB, nullable=False, default=list)
+    )
+    needs_attention: list[dict[str, Any]] = Field(
+        default_factory=list, sa_column=Column(JSONB, nullable=False, default=list)
+    )
+    wizard_steps: list[dict[str, Any]] = Field(
+        default_factory=list, sa_column=Column(JSONB, nullable=False, default=list)
+    )
+    screenshot_path: str | None = Field(default=None, sa_column=Column(Text))
+    submit_control_found: bool = Field(
+        default=False, sa_column=Column(Boolean, nullable=False, default=False)
+    )
+    # Always false. See the class docstring.
+    submitted: bool = Field(default=False, sa_column=Column(Boolean, nullable=False, default=False))
+    note: str = Field(default="", sa_column=Column(Text, nullable=False, default=""))
+    started_at: datetime = Field(default_factory=utcnow, sa_column=_ts(nullable=False))
+    finished_at: datetime | None = Field(default=None, sa_column=_ts())
+
+
+class ApplicationEventRow(SQLModel, table=True):
+    """One thing that happened to an application, in order.
+
+    The timeline on the job detail page, and the source data for every funnel
+    number on the analytics page. Written by the fill driver, by the Gmail
+    watcher, and by the two endpoints that record a human decision. Nothing
+    deletes from this table.
+    """
+
+    __tablename__ = "application_event"
+    __table_args__ = (
+        UniqueConstraint("job_id", "source_ref", name=UQ_APPLICATION_EVENT),
+        Index("ix_application_event_job_time", "job_id", "occurred_at"),
+        Index("ix_application_event_kind", "kind"),
+    )
+
+    id: int | None = Field(default=None, primary_key=True)
+    job_id: uuid.UUID = Field(foreign_key="job_posting.id", index=True)
+    kind: str = Field(sa_column=Column(String(40), nullable=False))
+    from_status: str | None = Field(default=None, sa_column=Column(String(32)))
+    to_status: str | None = Field(default=None, sa_column=Column(String(32)))
+    summary: str = Field(default="", sa_column=Column(Text, nullable=False, default=""))
+    detail: dict[str, Any] = Field(
+        default_factory=dict, sa_column=Column(JSONB, nullable=False, default=dict)
+    )
+    # Gmail message id, fill run id, or the dashboard action that caused it.
+    # Unique per job, which is what makes the watcher idempotent.
+    source_ref: str = Field(sa_column=Column(String(200), nullable=False))
+    source: str = Field(default="system", sa_column=Column(String(32), nullable=False))
+    occurred_at: datetime = Field(default_factory=utcnow, sa_column=_ts(nullable=False))
+    recorded_at: datetime = Field(default_factory=utcnow, sa_column=_ts(nullable=False))
+
+
+class InboundMessageRow(SQLModel, table=True):
+    """A classified inbound email, matched to an application or queued for review.
+
+    Separate from ``gmail_message``, which records alert emails already parsed
+    for postings. This one records replies to applications, and the two have
+    different lifecycles: an alert email is read once and forgotten, a reply is
+    evidence in a funnel.
+    """
+
+    __tablename__ = "inbound_message"
+    __table_args__ = (
+        Index("ix_inbound_message_received", "received_at"),
+        Index("ix_inbound_message_job", "job_id"),
+        Index("ix_inbound_message_review", "needs_review"),
+    )
+
+    message_id: str = Field(sa_column=Column(String(128), primary_key=True))
+    thread_id: str | None = Field(default=None, sa_column=Column(String(128)))
+    sender: str = Field(sa_column=Column(String(320), nullable=False))
+    sender_domain: str = Field(
+        default="", sa_column=Column(String(253), nullable=False, default="")
+    )
+    subject: str = Field(default="", sa_column=Column(Text, nullable=False, default=""))
+    snippet: str = Field(default="", sa_column=Column(Text, nullable=False, default=""))
+    classification: str = Field(sa_column=Column(String(40), nullable=False))
+    classification_confidence: float = Field(
+        default=0.0, sa_column=Column(Float, nullable=False, default=0.0)
+    )
+    classification_reason: str = Field(
+        default="", sa_column=Column(Text, nullable=False, default="")
+    )
+    job_id: uuid.UUID | None = Field(default=None, foreign_key="job_posting.id", index=True)
+    match_reason: str = Field(default="", sa_column=Column(Text, nullable=False, default=""))
+    # An unmatched message is queued rather than dropped: a rejection that was
+    # not matched to an application is still the most useful mail in the inbox.
+    needs_review: bool = Field(
+        default=False, sa_column=Column(Boolean, nullable=False, default=False)
+    )
+    assessment_platform: str | None = Field(default=None, sa_column=Column(String(64)))
+    assessment_deadline: datetime | None = Field(default=None, sa_column=_ts())
+    received_at: datetime | None = Field(default=None, sa_column=_ts())
+    processed_at: datetime = Field(default_factory=utcnow, sa_column=_ts(nullable=False))
+
+
+class FollowUpDraftRow(SQLModel, table=True):
+    """A follow up the system drafted and will never send.
+
+    The Gmail scope is read only and permanently so, which means this table is
+    the whole feature: text on a dashboard with a copy button. That is a smaller
+    feature than an automatic nudge and it is the one that cannot go wrong while
+    the user is asleep.
+    """
+
+    __tablename__ = "follow_up_draft"
+    __table_args__ = (
+        UniqueConstraint("job_id", name="uq_follow_up_draft_job"),
+        Index("ix_follow_up_draft_created", "created_at"),
+    )
+
+    id: int | None = Field(default=None, primary_key=True)
+    job_id: uuid.UUID = Field(foreign_key="job_posting.id", index=True)
+    subject: str = Field(sa_column=Column(Text, nullable=False))
+    body: str = Field(sa_column=Column(Text, nullable=False))
+    days_since_submitted: int = Field(
+        default=0, sa_column=Column(Integer, nullable=False, default=0)
+    )
+    dismissed: bool = Field(default=False, sa_column=Column(Boolean, nullable=False, default=False))
+    sent_by_user: bool = Field(
+        default=False, sa_column=Column(Boolean, nullable=False, default=False)
+    )
+    created_at: datetime = Field(default_factory=utcnow, sa_column=_ts(nullable=False))

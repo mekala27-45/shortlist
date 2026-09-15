@@ -10,13 +10,18 @@
  */
 
 import type {
+  Analytics,
+  DigestPayload,
+  FollowUp,
   JobDetail,
   JobSummary,
   Page,
   PreparedDetail,
   PreparedSummary,
+  ReviewMessage,
   Run,
   Stats,
+  TimelineEvent,
   TodayBatch,
 } from "./types";
 
@@ -69,6 +74,31 @@ export const api = {
   stats: () => get<Stats>("/stats"),
   prepared: (limit = 25) => get<PreparedSummary[]>("/prepared", { limit }),
   preparedFor: (id: string) => get<PreparedDetail>(`/prepared/${id}`),
+  analytics: (weeks = 12) => get<Analytics>("/analytics", { weeks }),
+  digest: (windowHours = 24) => get<DigestPayload>("/digest", { window_hours: windowHours }),
+  followUps: () => get<FollowUp[]>("/follow-ups"),
+  reviewQueue: (limit = 50) => get<ReviewMessage[]>("/inbox/review", { limit }),
+  timeline: (id: string) => get<TimelineEvent[]>(`/jobs/${id}/timeline`),
+};
+
+async function post(path: string, params?: Record<string, string>): Promise<void> {
+  const url = new URL(path, BASE);
+  for (const [key, value] of Object.entries(params ?? {})) url.searchParams.set(key, value);
+  const response = await fetch(url, { method: "POST", cache: "no-store" });
+  if (!response.ok) {
+    throw new ApiError(`${response.status} ${response.statusText}`, response.status, url.pathname);
+  }
+}
+
+/**
+ * The closing half of the design decision. Nothing here submits an application,
+ * so the only way one becomes submitted is a person telling the dashboard he
+ * did it. Every number on the analytics page is anchored to one of these.
+ */
+export const record = {
+  submitted: (id: string) => post(`/jobs/${id}/submitted`),
+  followUpSent: (draftId: number) => post(`/follow-ups/${draftId}/sent`),
+  followUpDismissed: (draftId: number) => post(`/follow-ups/${draftId}/dismiss`),
 };
 
 /**

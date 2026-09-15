@@ -1,0 +1,102 @@
+# Workday.
+#
+# The highest failure rate adapter by a wide margin, and the docs say so rather
+# than pretending otherwise. Three things make it hard, and none of them are
+# fixable from here:
+#
+#   1. It requires an account per employer tenant. There is no guest apply. The
+#      driver never creates one and never types a password, so a tenant the user
+#      has not signed into stops the application at the first screen.
+#   2. It is a multi step wizard. Fields that do not exist yet cannot be filled,
+#      so the driver works one step at a time with explicit waits and advances
+#      only through a Next control it recognises.
+#   3. Its resume parser rewrites fields after upload, including ones already
+#      typed. So the resume goes first and everything else goes after it, which
+#      is the opposite of every other vendor here.
+#
+# Budget for roughly a third of Workday applications needing manual completion.
+
+vendor: workday
+
+url_patterns:
+  - myworkdayjobs.com
+  - wd1.myworkdaysite.com
+  - wd3.myworkdaysite.com
+  - wd5.myworkdaysite.com
+  - .workday.com/
+
+dom_signatures:
+  - "div[data-automation-id='jobPostingPage']"
+  - "div[data-automation-id='applyFlowPage']"
+  - "[data-automation-id='legalNameSection']"
+
+form_selector: "div[data-automation-id='applyFlowPage'], form"
+
+fields:
+  first_name:
+    selectors:
+      - "input[data-automation-id='legalNameSection_firstName']"
+      - "input[id*='firstName']"
+    kind: text
+    required_by_form: true
+  last_name:
+    selectors:
+      - "input[data-automation-id='legalNameSection_lastName']"
+      - "input[id*='lastName']"
+    kind: text
+    required_by_form: true
+  email:
+    selectors:
+      - "input[data-automation-id='email']"
+      - "input[type='email']"
+    kind: email
+    required_by_form: true
+  phone:
+    selectors:
+      - "input[data-automation-id='phone-number']"
+      - "input[type='tel']"
+    kind: phone
+  address_line1:
+    selectors:
+      - "input[data-automation-id='addressSection_addressLine1']"
+    kind: text
+  city:
+    selectors:
+      - "input[data-automation-id='addressSection_city']"
+    kind: text
+  postal_code:
+    selectors:
+      - "input[data-automation-id='addressSection_postalCode']"
+    kind: text
+  state:
+    selectors:
+      - "button[data-automation-id='addressSection_countryRegion']"
+    kind: combobox
+  resume:
+    selectors:
+      - "input[data-automation-id='file-upload-input-ref']"
+      - "input[type='file']"
+    kind: file
+    required_by_form: true
+
+question_container: "div[data-automation-id='formField'], div[data-automation-id*='questionnaire']"
+question_label: "label, div[data-automation-id='richText']"
+
+submit_selectors:
+  - "button[data-automation-id='bottom-navigation-next-button'][aria-label*='Submit' i]"
+  - "button[data-automation-id='wd-CommandButton_uic_submitButton']"
+  - "button[type='submit']"
+
+next_selectors:
+  - "button[data-automation-id='bottom-navigation-next-button']"
+  - "button[data-automation-id='pageFooterNextButton']"
+
+eeo_container: "div[data-automation-id='selfIdentificationSection'], div[data-automation-id*='voluntaryDisclosures']"
+
+notes: >-
+  The Next control and the Submit control are the same element on the last
+  step, distinguished only by its label. The driver reads that label before
+  every advance and refuses to press it when it says Submit, which is the one
+  place in this system where stopping depends on reading text rather than on a
+  selector. That is why it is checked twice: once here and once in the shared
+  click guard.

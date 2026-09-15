@@ -17,7 +17,6 @@ worst output this system could produce.
 
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
@@ -55,7 +54,6 @@ MIN_SLACK_LINES = 4.0
 # has to handle the posting whose selected bullets happen to run long.
 OPENING_BUDGET_MULTIPLIER = 3.0
 RESUME_STEM = "Ajay_Mekala_AI_ML_Engineer"
-_SAFE = re.compile(r"[^A-Za-z0-9]+")
 
 
 class TailoringError(RuntimeError):
@@ -208,7 +206,12 @@ class TailoringService:
         signal = PostingSignal.from_posting(posting)
         target = out_dir or (self.artifact_dir / str(posting.id))
         target.mkdir(parents=True, exist_ok=True)
-        stem = f"{RESUME_STEM}_{_slug(posting.company)}"
+        # The file an employer receives is named for the candidate and the role,
+        # and nothing else. A company slug or a version number in the filename
+        # is visible to whoever opens it, and "Ajay_Mekala_AI_ML_Engineer_v3_
+        # acme.pdf" tells a reader more about your process than you meant to.
+        # Uniqueness comes from the per posting directory instead.
+        stem = RESUME_STEM
 
         budget = float(self.max_pages) * LINES_PER_PAGE * OPENING_BUDGET_MULTIPLIER
         attempts: list[FitAttempt] = []
@@ -341,8 +344,3 @@ def selection_text(
         parts.extend(bullet.text for bullet in role.kept)
     parts.append(identity_lines["education"])
     return "\n".join(parts)
-
-
-def _slug(value: str) -> str:
-    cleaned = _SAFE.sub("_", value).strip("_")
-    return cleaned[:40] or "role"

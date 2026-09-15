@@ -253,3 +253,73 @@ async def test_the_tier_a_letter_asks_for_more_than_the_tier_b_letter(
     if ScoreBand.TIER_B in by_band:
         assert by_band[ScoreBand.TIER_B].needs_review
         assert "Tier A" not in by_band[ScoreBand.TIER_B].review_note
+
+
+# --- the fill pipeline's selection rules ------------------------------------
+
+
+@requires_db
+@needs_libreoffice
+async def test_the_fill_driver_never_opens_an_application_that_is_already_out(
+    session: AsyncSession,
+    settings: Settings,
+    lenient_transport: ReplayTransport,
+    fixture_dir: Path,
+) -> None:
+    """Re-filling a submitted application is how a duplicate gets sent.
+
+    The browser is not started for this: the selection rule is the thing under
+    test, and it is the rule that stops a person from sending the same
+    application twice on a Tuesday evening.
+    """
+    from shortlist.pipeline.fill import FillService
+    from shortlist.schema.enums import ApplicationStatus
+
+    await _ingest(session, settings, lenient_transport, fixture_dir)
+    await PreparationService(session, settings=settings).prepare_batch(limit=3)
+
+    service = FillService(session, settings=settings)
+    before = await service.candidates(limit=10)
+    assert before
+
+    job, _ = before[0]
+    job.status = ApplicationStatus.SUBMITTED.value
+    session.add(job)
+    await session.commit()
+
+    after = await service.candidates(limit=10)
+    assert {j.id for j, _ in after} == {j.id for j, _ in before} - {job.id}
+
+
+@requires_db
+@needs_libreoffice
+async def test_the_fill_driver_works_the_best_scoring_applications_first(
+    session: AsyncSession,
+    settings: Settings,
+    lenient_transport: ReplayTransport,
+    fixture_dir: Path,
+) -> None:
+    from shortlist.pipeline.fill import FillService
+
+    await _ingest(session, settings, lenient_transport, fixture_dir)
+    await PreparationService(session, settings=settings).prepare_batch(limit=5)
+
+    candidates = await FillService(session, settings=settings).candidates(limit=10)
+    scores = [job.score_total or 0.0 for job, _ in candidates]
+    assert scores == sorted(scores, reverse=True)
+
+
+@requires_db
+@needs_libreoffice
+async def test_the_fill_report_states_that_nothing_was_submitted(
+    session: AsyncSession,
+    settings: Settings,
+    lenient_transport: ReplayTransport,
+    fixture_dir: Path,
+) -> None:
+    """Said in the record rather than inferred from the absence of a count."""
+    from shortlist.db.models import utcnow
+    from shortlist.pipeline.fill import FillReport
+
+    report = FillReport(started_at=utcnow())
+    assert report.as_dict()["submitted"] == 0

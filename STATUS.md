@@ -1,11 +1,11 @@
 # Build status
 
-Phases 1 and 2 are complete as of 14 September 2026. Every build order step 1
-through 22 is implemented, tested and running. Phase 3 is not started.
+All three phases are complete as of 15 September 2026. Every build order step 1
+through 31 is implemented, tested and running.
 
 ## What runs
 
-    uv sync
+    uv sync --extra browser
     docker compose up -d db          # or point SHORTLIST_DATABASE_URL at your own
     uv run alembic upgrade head
     uv run shortlist seed
@@ -13,6 +13,9 @@ through 22 is implemented, tested and running. Phase 3 is not started.
     uv run shortlist ingest
     uv run shortlist check-profile    # what is missing from the master resume and profile
     uv run shortlist prepare          # resume, answer sheet and letter per posting
+    uv run shortlist fill             # open each one and fill it. Never submits.
+    uv run shortlist track            # read replies, move applications along
+    uv run shortlist digest           # what is new and what has a deadline
     uv run shortlist serve            # http://127.0.0.1:8000/docs
     cd web && SHORTLIST_API_URL=http://127.0.0.1:8000 npm run dev
 
@@ -22,8 +25,8 @@ offline against recorded-shape fixtures.
 Quality gate, all green:
 
     uv run ruff check packages tests scripts
-    uv run mypy packages/shortlist-core/src tests scripts   # strict, 109 files
-    uv run pytest -q                                        # 243 tests, 80.7% coverage
+    uv run mypy packages/shortlist-core/src tests scripts   # strict, 148 files
+    uv run pytest -q                                        # 450 tests, 81.7% coverage
     cd web && npx tsc --noEmit && npm run build
 
 ## Phase 1, step by step
@@ -58,6 +61,33 @@ Quality gate, all green:
 | 21 cover letters and the approved answer library | done |
 | 22 dashboard: resume preview, answer sheet view, tailoring diff | done |
 
+## Phase 3, step by step
+
+| Step | State |
+|---|---|
+| 23 Playwright persistent context and the ATS detector | done |
+| 24 field maps for greenhouse, lever, ashby, workable, smartrecruiters | done, plus recruitee and workday |
+| 25 the fill loop, the needs_attention flow, screenshotting | done |
+| 26 Workday, with explicit partial completion handling | done |
+| 27 Gmail classifier and the application matcher | done |
+| 28 state machine, ghosting detection, follow-up drafting | done |
+| 29 analytics page, every chart | done |
+| 30 alerting: a daily digest and assessment deadlines | done, as an artifact rather than mail |
+| 31 README, docs, limitations, backup and export | done |
+
+Built beyond the build order because the spec needed them:
+
+- one click guard every click in the browser package passes through, with no
+  parameter, environment variable or setting that turns it off, and six tests
+  that check the ways a driver submits without calling click
+- detection-only maps for bamboohr, icims and taleo, so those flag the whole
+  application rather than half filling it from guessed selectors
+- an endpoint and a dashboard button for recording that you submitted something
+  yourself, which is the only way an application ever reaches submitted and is
+  what anchors every number on the analytics page
+- a sample floor on every analytics breakdown, so a rate from five applications
+  renders as a count rather than as a percentage
+
 Built beyond the build order because the spec needed them:
 
 - the measured fit loop: render, count the real pages, trim or add back, repeat.
@@ -87,14 +117,15 @@ Built beyond the build order because the spec needed them:
 
 ## Not done
 
-Phase 1 leftovers, both deployment rather than code:
+Deployment, which is infrastructure rather than code:
 
 1. Deploy the API to Fly with Neon attached, and set the ingest workflow secrets.
 2. Deploy the dashboard to Vercel with `SHORTLIST_API_URL` pointing at it.
 
-Dashboard pages the spec lists but the build order puts later: `/analytics`
-(step 29, Phase 3, and it needs outcomes to measure), `/companies` and
-`/settings`. The API routes for `/companies` exist and are tested.
+Two dashboard pages the spec lists are still unbuilt: `/companies` and
+`/settings`. The API routes for `/companies` exist and are tested; `/settings`
+would write back to the YAML files, which is the one feature here that can
+corrupt a config file, so it is worth doing carefully rather than quickly.
 
 Three fields in `config/profile.yaml` are deliberately unset and only Ajay can
 set them: his street address and postal code, whether he will need sponsorship
@@ -107,7 +138,7 @@ the list.
 deliberately. Nothing in this system writes a paragraph about why he wants a
 job.
 
-Then Phase 3, starting at build order step 23.
+Nothing in the build order remains.
 
 ## Two things to know
 

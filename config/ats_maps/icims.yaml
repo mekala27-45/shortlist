@@ -1,0 +1,19 @@
+# iCIMS: detected, not filled.
+#
+# iCIMS renders the application inside a nested iframe whose id changes per
+# tenant, so a field map written against one employer does not transfer to
+# another. Detection plus a flag is the honest behaviour until there is a
+# specific employer worth the work.
+
+vendor: icims
+url_patterns:
+  - icims.com
+  - jobs.icims.com
+dom_signatures:
+  - "iframe#icims_content_iframe"
+  - "div.iCIMS_MainWrapper"
+fields: {}
+submit_selectors:
+  - "input[type='submit']"
+  - "a.iCIMS_ActionButton"
+notes: Detection only. The application lives in a per tenant iframe.

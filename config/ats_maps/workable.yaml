@@ -1,0 +1,88 @@
+# Workable.
+#
+# Data attributes rather than ids, and they have been stable for years, which
+# makes this the easiest of the five to keep working. The apply form lives at
+# apply.workable.com/{company}/j/{shortcode}/apply/ and is also embedded on
+# employer career pages.
+
+vendor: workable
+
+url_patterns:
+  - apply.workable.com
+  - workable.com/j/
+
+dom_signatures:
+  - "div[data-ui='application-form']"
+  - "input[name='firstname']"
+  - "button[data-ui='submit-application']"
+
+form_selector: "form[data-ui='application-form'], form"
+
+fields:
+  first_name:
+    selectors:
+      - "input[name='firstname']"
+      - "input[data-ui='firstname']"
+      - "input[autocomplete='given-name']"
+    kind: text
+    required_by_form: true
+  last_name:
+    selectors:
+      - "input[name='lastname']"
+      - "input[data-ui='lastname']"
+      - "input[autocomplete='family-name']"
+    kind: text
+    required_by_form: true
+  email:
+    selectors:
+      - "input[name='email']"
+      - "input[data-ui='email']"
+      - "input[type='email']"
+    kind: email
+    required_by_form: true
+  phone:
+    selectors:
+      - "input[name='phone']"
+      - "input[data-ui='phone']"
+      - "input[type='tel']"
+    kind: phone
+  resume:
+    selectors:
+      - "input[type='file'][data-ui='resume']"
+      - "input[type='file'][name='resume']"
+      - "input[type='file']"
+    kind: file
+    required_by_form: true
+  cover_letter:
+    selectors:
+      - "textarea[name='coverLetter']"
+      - "textarea[data-ui='cover-letter']"
+    kind: textarea
+  linkedin:
+    selectors:
+      - "input[name*='linkedin' i]"
+    kind: url
+  portfolio:
+    selectors:
+      - "input[name*='website' i]"
+    kind: url
+  city:
+    selectors:
+      - "input[name='address']"
+      - "input[data-ui='address']"
+    kind: text
+    answer_key: city
+
+question_container: "div[data-ui='question'], div[class*='question']"
+question_label: "label"
+
+submit_selectors:
+  - "button[data-ui='submit-application']"
+  - "button[type='submit']"
+
+eeo_container: "div[data-ui='eeo'], fieldset[class*='eeo' i]"
+
+notes: >-
+  The address field is a geocomplete: typing produces a dropdown and the form
+  wants a selected suggestion rather than free text. The driver types the city
+  and flags the field, because a half completed geocomplete submits as empty.

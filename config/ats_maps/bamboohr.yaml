@@ -1,0 +1,18 @@
+# BambooHR: detected, not filled.
+#
+# No field map yet, so the driver opens the tab, says which vendor it is, and
+# flags the whole application for manual completion. That is a better outcome
+# than a partial fill from guessed selectors, and the fix when it matters is to
+# add the fields below from one session with devtools open.
+
+vendor: bamboohr
+url_patterns:
+  - bamboohr.com/jobs/
+  - bamboohr.com/careers
+dom_signatures:
+  - "div[id='BambooHR-ATS-Jobs-List']"
+  - "form[id*='BambooHR']"
+fields: {}
+submit_selectors:
+  - "button[type='submit']"
+notes: Detection only. Add fields when a posting from here is worth applying to.

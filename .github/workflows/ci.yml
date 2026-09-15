@@ -89,7 +89,11 @@ jobs:
         with:
           version: ${{ env.UV_VERSION }}
           enable-cache: true
-      - run: uv sync --frozen
+      - run: uv sync --frozen --extra browser
+      - name: install Chromium for the fill driver tests
+        # The driver tests skip without a browser, and a skipped driver test is
+        # a green build that proved nothing about the one rule that matters.
+        run: uv run playwright install --with-deps chromium
       - name: the no-invention guard is actually running
         # Belt and braces on the step above. If LibreOffice is missing the test
         # reports as skipped rather than failed, so the count is asserted.
@@ -107,6 +111,12 @@ jobs:
         # Catches the drift where a column is added to a model and no migration
         # is written for it, which otherwise surfaces as a production error.
         run: uv run alembic check
+      - name: the fill driver guards are actually running
+        # Same reasoning as the step above. These are the tests that prove no
+        # code path submits an application, and they need a browser.
+        run: |
+          uv run pytest tests/test_browser.py -q --no-header -k workday | tee /tmp/wd.txt
+          grep -qv "skipped" /tmp/wd.txt
       - run: uv run pytest -q --cov --cov-report=xml --cov-report=term
       - uses: actions/upload-artifact@v4
         if: always()

@@ -15,7 +15,16 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from shortlist import __version__
-from shortlist.api.routers import companies, health, jobs, prepared, runs, stats
+from shortlist.api.routers import (
+    analytics,
+    companies,
+    health,
+    jobs,
+    prepared,
+    runs,
+    stats,
+    tracking,
+)
 from shortlist.db.session import dispose_engine
 from shortlist.logging_setup import configure_logging, get_logger
 from shortlist.settings import get_settings
@@ -63,6 +72,8 @@ def create_app() -> FastAPI:
     application.include_router(companies.router)
     application.include_router(stats.router)
     application.include_router(prepared.router)
+    application.include_router(analytics.router)
+    application.include_router(tracking.router)
 
     @application.get("/", tags=["health"])
     async def root() -> dict[str, Any]:
