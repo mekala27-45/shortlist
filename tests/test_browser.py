@@ -15,6 +15,7 @@ step and Submit on the next.
 from __future__ import annotations
 
 import datetime as dt
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -25,6 +26,7 @@ from shortlist.answers.profile import load_profile
 from shortlist.answers.sheet import AnswerSheet, build_answer_sheet
 from shortlist.browser.context import (
     BrowserUnavailableError,
+    find_channel,
     plan_user_launch,
 )
 from shortlist.browser.context import test_session as browser_session
@@ -406,9 +408,34 @@ async def test_a_field_with_no_answer_in_the_profile_is_flagged_with_a_reason(
 async def test_an_open_question_with_no_approved_answer_is_flagged(
     answers: AnswerSheet, library: AnswerLibrary, tmp_path: Path
 ) -> None:
-    """The approved answer library ships unanswered, so this must be listed."""
+    """Built from a library with the answer withdrawn, not from the shipped one.
+
+    This used to load config/approved_answers.yaml and lean on it still being
+    unanswered, which made a passing test a statement about Ajay's config rather
+    than about the driver. It went red the day he approved his answers, which is
+    the wrong day for a test about flagging to fail.
+    """
+    withdrawn = AnswerLibrary(
+        tuple(
+            replace(entry, approved=False, answer=None)
+            if entry.id in {"why_this_company", "why_this_role"}
+            else entry
+            for entry in library.entries
+        )
+    )
+    result = await _drive("greenhouse", answers, withdrawn, tmp_path)
+    assert any("approved" in item.reason for item in result.attention), (
+        "a question with no approved answer must be listed, not left silently blank"
+    )
+
+
+@needs_browser
+async def test_an_approved_answer_is_filled_rather_than_flagged(
+    answers: AnswerSheet, library: AnswerLibrary, tmp_path: Path
+) -> None:
+    """The other half, read from the library as Ajay has approved it now."""
     result = await _drive("greenhouse", answers, library, tmp_path)
-    assert any("approved" in item.reason for item in result.attention)
+    assert not any("approved" in item.reason for item in result.attention)
 
 
 @needs_browser
@@ -451,6 +478,42 @@ def test_the_real_path_is_never_headless(tmp_path: Path) -> None:
     plan = plan_user_launch(settings)
     assert plan.headless is False
     assert plan.profile_dir == tmp_path / "profile"
+
+
+def test_an_installed_chrome_is_found_where_the_installer_actually_puts_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Chrome is not on PATH on Windows or macOS, and which() alone said absent.
+
+    The consequence was quiet and expensive: no channel meant bundled Chromium,
+    bundled Chromium has none of the user's sessions, and every application then
+    hit a login wall that looks like the employer's fault. The platform and the
+    environment are injected so both branches run from wherever the suite is.
+    """
+    monkeypatch.setattr("shortlist.browser.context.shutil.which", lambda _: None)
+    assert find_channel("chrome", platform="linux", environ={}) is None
+
+    program_files = tmp_path / "Program Files"
+    chrome = program_files / "Google/Chrome/Application/chrome.exe"
+    chrome.parent.mkdir(parents=True)
+    chrome.write_text("stand-in for the binary", encoding="utf-8")
+
+    env = {"ProgramFiles": str(program_files)}
+    assert find_channel("chrome", platform="win32", environ=env) == str(chrome)
+    # Edge is looked for in the same roots and is not there.
+    assert find_channel("msedge", platform="win32", environ=env) is None
+    # And the Windows branch does not fire on another platform.
+    assert find_channel("chrome", platform="linux", environ=env) is None
+
+
+def test_a_channel_on_path_still_wins_and_needs_no_platform_knowledge(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        "shortlist.browser.context.shutil.which",
+        lambda name: "/usr/bin/google-chrome" if name == "google-chrome" else None,
+    )
+    assert find_channel("chrome", platform="win32", environ={}) == "/usr/bin/google-chrome"
 
 
 # --- Workday, the wizard --------------------------------------------------

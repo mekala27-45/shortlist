@@ -23,7 +23,8 @@ from __future__ import annotations
 
 import os
 import shutil
-from collections.abc import AsyncIterator
+import sys
+from collections.abc import AsyncIterator, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -59,6 +60,64 @@ def _require_playwright() -> Any:
     return async_playwright
 
 
+# The command names each channel uses where it puts itself on PATH at all.
+_CHANNEL_COMMANDS: dict[str, tuple[str, ...]] = {
+    "chrome": ("google-chrome", "google-chrome-stable", "chrome"),
+    "msedge": ("microsoft-edge", "microsoft-edge-stable", "msedge"),
+}
+# Where the installers actually put it on the two platforms that ignore PATH.
+_WINDOWS_ROOTS = ("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA")
+_WINDOWS_SUFFIX = {
+    "chrome": Path("Google/Chrome/Application/chrome.exe"),
+    "msedge": Path("Microsoft/Edge/Application/msedge.exe"),
+}
+_MACOS_PATH = {
+    "chrome": Path("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"),
+    "msedge": Path("/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge"),
+}
+
+
+def find_channel(
+    channel: str,
+    *,
+    platform: str | None = None,
+    environ: Mapping[str, str] | None = None,
+) -> str | None:
+    """Where this channel is installed, or None. Deliberately not which() alone.
+
+    Chrome and Edge put themselves on PATH on Linux and nowhere near it on
+    Windows and macOS. A which() check therefore reports "not installed" on
+    exactly the two platforms where the browser is most likely to be sitting
+    there, and the driver quietly falls back to bundled Chromium. That fallback
+    has none of the user's sessions in it, so every application hits a login
+    wall, and a login wall reads as a problem with the employer's site rather
+    than with how the browser was launched.
+
+    The path is evidence of installation and gets logged. It is not passed to
+    Playwright, which resolves a channel better than this can.
+
+    ``platform`` and ``environ`` are injectable so the suite can check the
+    Windows and macOS branches from wherever it happens to be running, which is
+    the only way those branches are ever exercised.
+    """
+    for command in _CHANNEL_COMMANDS[channel]:
+        if found := shutil.which(command):
+            return found
+
+    system = platform if platform is not None else sys.platform
+    env = environ if environ is not None else os.environ
+    if system == "win32":
+        for variable in _WINDOWS_ROOTS:
+            root = env.get(variable)
+            if root and (candidate := Path(root) / _WINDOWS_SUFFIX[channel]).exists():
+                return str(candidate)
+        return None
+    if system == "darwin":
+        candidate = _MACOS_PATH[channel]
+        return str(candidate) if candidate.exists() else None
+    return None
+
+
 @dataclass(frozen=True, slots=True)
 class LaunchPlan:
     """What was decided about how to launch, so it can be logged and asserted."""
@@ -88,8 +147,8 @@ def plan_user_launch(settings: Settings) -> LaunchPlan:
         raise BrowserUnavailableError(msg)
 
     for channel in ("chrome", "msedge"):
-        if shutil.which(channel) or shutil.which(f"google-{channel}"):
-            return LaunchPlan(profile, channel, None, False, f"found {channel} on PATH")
+        if found := find_channel(channel):
+            return LaunchPlan(profile, channel, None, False, f"found {channel} at {found}")
     return LaunchPlan(
         profile,
         None,
