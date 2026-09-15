@@ -84,3 +84,44 @@ def test_the_eeo_override_path_sits_under_the_config_directory(tmp_path: Path) -
     settings = Settings(config_dir=tmp_path)
     assert settings.eeo_override_path == tmp_path / "eeo_override.yaml"
     assert not settings.eeo_override_path.exists(), "absence is the safe default"
+
+
+@pytest.mark.parametrize(
+    "name", ["browser_profile_dir", "gmail_client_secret_file", "gmail_token_file"]
+)
+@pytest.mark.parametrize("blank", ["", "  ", "\t"], ids=["empty", "spaces", "tab"])
+def test_a_blank_path_setting_is_none_not_the_current_directory(name: str, blank: str) -> None:
+    """Pydantic turns "" into Path("."), which is truthy, and that is the trap.
+
+    .env.example declares these empty, so a copied .env hands over "". Every
+    guard on them is written as "if the setting is set", and Path(".") passes
+    it. For browser_profile_dir that means the fill driver silently opens a
+    persistent Chrome profile in the repository root instead of saying the
+    setting is missing, which is the kind of failure nobody connects back to a
+    blank line in a config file.
+    """
+    assert getattr(Settings(**{name: blank}), name) is None
+
+
+def test_a_real_path_setting_still_survives(tmp_path: Path) -> None:
+    """The other half. The gmail pair has to be set together or neither."""
+    assert Settings(browser_profile_dir=str(tmp_path)).browser_profile_dir == tmp_path
+    paired = Settings(
+        gmail_client_secret_file=str(tmp_path / "client.json"),
+        gmail_token_file=str(tmp_path / "token.json"),
+    )
+    assert paired.gmail_client_secret_file == tmp_path / "client.json"
+    assert paired.gmail_token_file == tmp_path / "token.json"
+
+
+def test_one_blank_gmail_path_reads_as_neither_set_rather_than_half_configured() -> None:
+    """Blanking has to happen before the pairing check, or a copied .env fails.
+
+    gmail_client_secret_file and gmail_token_file must be set together. If ""
+    became Path("."), a freshly copied .env would satisfy the pairing with two
+    directories that are not credential files, and the Gmail adapter would fail
+    at the first API call rather than reporting itself disabled at startup.
+    """
+    both_blank = Settings(gmail_client_secret_file="", gmail_token_file="")
+    assert both_blank.gmail_client_secret_file is None
+    assert both_blank.gmail_token_file is None

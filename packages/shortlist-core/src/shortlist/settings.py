@@ -101,6 +101,27 @@ class Settings(BaseSettings):
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
     log_json: bool = False
 
+    @field_validator(
+        "browser_profile_dir",
+        "gmail_client_secret_file",
+        "gmail_token_file",
+        mode="before",
+    )
+    @classmethod
+    def _a_blank_path_is_no_path(cls, value: object) -> object:
+        """An empty .env line means unset, not the current directory.
+
+        .env.example declares these variables with empty values, which is the
+        right way to document them, and a copied .env therefore hands over "".
+        Pydantic coerces that to Path("."), which is truthy, so every guard
+        written as ``if settings.browser_profile_dir`` passes and the fill
+        driver launches a persistent Chrome profile into the repository root
+        instead of telling the user the setting is missing. Blank means None.
+        """
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value
+
     @field_validator("daily_batch_cap")
     @classmethod
     def _cap_is_configurable_down_only(cls, value: int) -> int:
