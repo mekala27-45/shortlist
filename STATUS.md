@@ -6,7 +6,7 @@ through 31 is implemented, tested and running.
 ## What runs
 
     uv sync --extra browser
-    docker compose up -d --wait db   # --wait matters: plain up -d returns before Postgres accepts connections
+    docker compose up -d --wait db   # or just 'shortlist up', which does all of this
     uv run alembic upgrade head
     uv run shortlist seed
     uv run shortlist resolve-ats

@@ -86,3 +86,69 @@ def test_a_programming_error_that_is_not_a_missing_table_is_left_alone(
 
     with pytest.raises(ProgrammingError, match="syntax error"):
         cli._run(real_bug, settings)
+
+
+# --- one command instead of two windows -----------------------------------
+
+
+def test_up_waits_for_a_service_and_gives_up_rather_than_hanging(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A cold Next.js compile is slow, so the wait has to be patient.
+
+    It also has to end. Blocking forever on a process that died at startup is
+    the failure mode this whole command exists to remove, and it would be a
+    worse version of it.
+    """
+    monkeypatch.setattr(cli, "STARTUP_TIMEOUT_SECONDS", 0.3)
+
+    class Refusing:
+        @staticmethod
+        def get(_url: str, **_: object) -> None:
+            raise ConnectionError("not listening")
+
+    assert cli._wait_for("http://127.0.0.1:1/health", Refusing, label="api") is False
+    assert "did not answer" in capsys.readouterr().err
+
+
+def test_up_treats_any_response_as_up() -> None:
+    """Including an error response. A 500 means something is listening, and the
+    question here is whether the port is answering rather than whether the
+    service is happy."""
+
+    class Answering:
+        @staticmethod
+        def get(_url: str, **_: object) -> str:
+            return "500 but listening"
+
+    assert cli._wait_for("http://127.0.0.1:1/health", Answering, label="api") is True
+
+
+def test_stopping_insists_when_a_child_ignores_the_first_request() -> None:
+    """A Next.js dev server ignores terminate often enough that leaving it
+    running is the common outcome without the kill."""
+    import subprocess
+
+    class Stubborn:
+        def __init__(self) -> None:
+            self.terminated = False
+            self.killed = False
+
+        def poll(self) -> None:
+            return None
+
+        def terminate(self) -> None:
+            self.terminated = True
+
+        def wait(self, timeout: float | None = None) -> int:
+            if not self.killed:
+                raise subprocess.TimeoutExpired("npm", timeout or 0)
+            return 0
+
+        def kill(self) -> None:
+            self.killed = True
+
+    child = Stubborn()
+    cli._stop([child])  # type: ignore[list-item]
+    assert child.terminated
+    assert child.killed

@@ -12,13 +12,19 @@ shortlist report          print the last run
 shortlist gmail-auth      the one time Gmail consent flow, read-only scope
 shortlist record-fixtures capture live responses over the synthesized ones
 shortlist serve           the API, for local development
+shortlist up              database, API and dashboard together, in one window
 """
 
 from __future__ import annotations
 
 import asyncio
 import json
+import os
 import re
+import shutil
+import subprocess
+import sys
+import time
 from collections.abc import Callable, Coroutine
 from pathlib import Path
 from typing import Annotated, Any
@@ -31,6 +37,10 @@ from shortlist.settings import get_settings
 # One connection to a container on the same machine. Long enough for a cold
 # start, short enough that a wrong host does not look like a hang.
 DB_CONNECT_TIMEOUT_SECONDS = 10.0
+# A cold Next.js compile and a Postgres first start are both slow enough to
+# look like a hang if the wait is short.
+STARTUP_TIMEOUT_SECONDS = 90.0
+REPO_ROOT = Path(__file__).resolve().parents[4]
 
 app = typer.Typer(
     add_completion=False,
@@ -123,6 +133,85 @@ def _run(main: Callable[[], Coroutine[Any, Any, None]], settings: Any) -> None:
         if "does not exist" not in str(exc):
             raise
         _fail(_DB_EMPTY, exc)
+
+
+def _compose_up(settings: Any) -> None:
+    """Start the database container and wait until it accepts connections.
+
+    Plain ``up -d`` returns as soon as the container starts, which is several
+    seconds before Postgres is listening, and every command run in that gap
+    fails in a way that reads like the code is broken.
+    """
+    docker = shutil.which("docker")
+    if docker is None:
+        typer.secho(
+            "docker is not on PATH, so the database container cannot be started here. "
+            f"Point SHORTLIST_DATABASE_URL at a database that is already running "
+            f"(currently {_safe_url(settings.database_url)}).",
+            fg=typer.colors.YELLOW,
+        )
+        return
+    typer.echo("database   starting")
+    result = subprocess.run(  # noqa: S603 - argv is fixed and the binary is which-resolved
+        [docker, "compose", "up", "-d", "--wait", "db"],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if result.returncode != 0:
+        detail = (result.stderr or result.stdout or "").strip()[:400]
+        typer.secho(f"database   could not start:\n{detail}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(1)
+    typer.echo("database   ready")
+
+
+def _migrate() -> None:
+    """Apply migrations. Cheap when there is nothing to do, and it removes the
+    other failure that reads as a crash: a fresh volume with no tables in it."""
+    result = subprocess.run(
+        [sys.executable, "-m", "alembic", "upgrade", "head"],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if result.returncode != 0:
+        detail = (result.stderr or result.stdout or "").strip()[-600:]
+        typer.secho(f"migrations failed:\n{detail}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(1)
+    typer.echo("schema     up to date")
+
+
+def _wait_for(url: str, httpx: Any, *, label: str) -> bool:
+    """Poll until it answers. Anything that answers at all counts as up."""
+    deadline = time.monotonic() + STARTUP_TIMEOUT_SECONDS
+    while time.monotonic() < deadline:
+        try:
+            httpx.get(url, timeout=2.0)
+        except Exception:  # noqa: BLE001 - not listening yet is the normal case here
+            time.sleep(0.5)
+        else:
+            return True
+    typer.secho(
+        f"{label} did not answer at {url} within {STARTUP_TIMEOUT_SECONDS:.0f}s",
+        fg=typer.colors.RED,
+        err=True,
+    )
+    return False
+
+
+def _stop(children: list[subprocess.Popen[bytes]]) -> None:
+    """Ask, then insist. A Next.js dev server ignores the first request often
+    enough that leaving it running is the common outcome without the kill."""
+    for child in children:
+        if child.poll() is None:
+            child.terminate()
+    for child in children:
+        try:
+            child.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            child.kill()
 
 
 @app.command()
@@ -672,6 +761,110 @@ def serve(
     import uvicorn
 
     uvicorn.run("shortlist.api.main:app", host=host, port=port, reload=reload)
+
+
+@app.command()
+def up(  # noqa: PLR0917 - typer declares options positionally
+    host: Annotated[str, typer.Option(help="Interface the API listens on")] = "127.0.0.1",
+    port: Annotated[int, typer.Option(help="Port the API listens on")] = 8000,
+    web_port: Annotated[int, typer.Option(help="Port the dashboard listens on")] = 3000,
+    web: Annotated[bool, typer.Option(help="Also start the dashboard")] = True,
+    db: Annotated[
+        bool, typer.Option(help="Start the local container. Off when the database is elsewhere")
+    ] = True,
+    migrate: Annotated[bool, typer.Option(help="Apply migrations before starting")] = True,
+) -> None:
+    """Start everything: database, API and dashboard, in this one window.
+
+    The pieces of this system are a Postgres container, an API and a Next.js
+    app, and each of the three has to be running for the dashboard to show
+    anything. Run by hand that is two terminals, an environment variable and an
+    order to remember, and forgetting any part of it produces "the API is not
+    answering", which says what broke and not which of the four things caused
+    it. This is one command instead.
+
+    Ctrl+C stops all of it.
+    """
+    settings = _boot()
+    import httpx
+
+    if db:
+        _compose_up(settings)
+    if migrate:
+        _migrate()
+
+    children: list[subprocess.Popen[bytes]] = []
+    try:
+        typer.echo(f"api        starting on http://{host}:{port}")
+        children.append(
+            subprocess.Popen(  # noqa: S603 - fixed argv, no shell
+                [
+                    sys.executable,
+                    "-m",
+                    "uvicorn",
+                    "shortlist.api.main:app",
+                    "--host",
+                    host,
+                    "--port",
+                    str(port),
+                ],
+                cwd=REPO_ROOT,
+            )
+        )
+        api_url = f"http://{host}:{port}"
+        if not _wait_for(f"{api_url}/health", httpx, label="api"):
+            _stop(children)
+            raise typer.Exit(1)
+        typer.echo("api        ready")
+
+        if web:
+            web_dir = REPO_ROOT / "web"
+            # Resolved rather than named. On Windows npm is npm.cmd, which a bare
+            # "npm" does not find without a shell, and reaching for shell=True to
+            # paper over that is how an argument becomes a command.
+            npm = shutil.which("npm")
+            if not (web_dir / "node_modules").exists():
+                typer.secho(
+                    f"\ndashboard  not installed. Run 'npm install' in {web_dir} once, then "
+                    f"start this again. The API is up in the meantime.",
+                    fg=typer.colors.YELLOW,
+                )
+            elif npm is None:
+                typer.secho(
+                    "\ndashboard  npm is not on PATH, so it was not started. The API is up.",
+                    fg=typer.colors.YELLOW,
+                )
+            else:
+                typer.echo(f"dashboard  starting on http://localhost:{web_port}")
+                environment = {**os.environ, "SHORTLIST_API_URL": api_url}
+                children.append(
+                    subprocess.Popen(  # noqa: S603 - fixed argv, no shell
+                        [npm, "run", "dev", "--", "--port", str(web_port)],
+                        cwd=web_dir,
+                        env=environment,
+                    )
+                )
+                if _wait_for(f"http://localhost:{web_port}", httpx, label="dashboard"):
+                    typer.secho(
+                        f"\n  Open http://localhost:{web_port}\n", fg=typer.colors.CYAN, bold=True
+                    )
+
+        typer.echo("Ctrl+C to stop everything.\n")
+        while True:
+            for child in children:
+                if child.poll() is not None:
+                    typer.secho(
+                        f"\na process exited with code {child.returncode}. Stopping the rest.",
+                        fg=typer.colors.RED,
+                        err=True,
+                    )
+                    _stop(children)
+                    raise typer.Exit(1)
+            time.sleep(0.5)
+    except KeyboardInterrupt:
+        typer.echo("\nstopping")
+        _stop(children)
+        typer.echo("stopped. The database container is still up; 'docker compose stop' ends it.")
 
 
 def _print_report(report: Any) -> None:
