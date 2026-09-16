@@ -255,16 +255,30 @@ async def test_every_prepared_application_carries_its_open_questions(
     lenient_transport: ReplayTransport,
     fixture_dir: Path,
 ) -> None:
-    """The library ships unanswered, so every application should say so.
+    """Whatever is unanswered in the library, every application says so.
 
     This is the mechanism that turns "write your why-this-company paragraph
     once" from a good intention into something the dashboard keeps asking for.
+
+    Asserted against the library rather than against a named entry. The version
+    of this test that looked for "why_this_company" was testing Ajay's
+    approved_answers.yaml, not this code, and it started failing the day he
+    approved that answer, which was the file working exactly as intended. Every
+    unanswered entry appears and no answered one does, which is the property
+    that has to hold whatever he has got around to writing.
     """
+    from shortlist.answers.library import load_library
+
+    library = load_library(Path(settings.config_dir) / "approved_answers.yaml")
+    expected = {entry.id for entry in library.unanswered}
+
     await _ingest(session, settings, lenient_transport, fixture_dir)
     report = await PreparationService(session, settings=settings).prepare_batch(limit=2)
+    assert report.prepared
+
     for item in report.prepared:
-        assert item.open_questions
-        assert any("why_this_company" in question for question in item.open_questions)
+        asked = {question.split(":", 1)[0] for question in item.open_questions}
+        assert asked == expected, "the open questions are not the unanswered entries"
 
 
 @requires_db
