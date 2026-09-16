@@ -8,10 +8,12 @@ Phase 3, when there are outcomes to measure.
 
 from __future__ import annotations
 
+from collections import Counter
+from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import func, select
+from sqlalchemy import Integer, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col
 
@@ -180,3 +182,147 @@ async def _count(session: AsyncSession, *conditions: Any) -> int:
             )
         ).scalar_one()
     )
+
+
+# What the market is asking for, in the buckets that matter to a decision:
+# below what he has, at it, a stretch, and out of reach.
+YEAR_BUCKETS: list[tuple[str, int, int]] = [
+    ("0 to 2", 0, 3),
+    ("3 to 4", 3, 5),
+    ("5 to 6", 5, 7),
+    ("7 or more", 7, 41),
+]
+
+
+@router.get("/market", response_model=dict[str, Any])
+async def market(
+    session: Annotated[AsyncSession, Depends(get_session)],
+    days: Annotated[int, Query(ge=1, le=180)] = 30,
+    top_skills: Annotated[int, Query(ge=1, le=40)] = 12,
+) -> dict[str, Any]:
+    """What the pipeline is finding, rather than what to do about it.
+
+    Four questions the other pages cannot answer. Which sources are worth
+    keeping, which is a question about where the tier A roles come from and not
+    about raw volume, since an aggregator that returns four hundred postings and
+    no good ones is costing time rather than saving it. How much experience the
+    market is asking for, which is the setting most likely to be wrong. What is
+    arriving day to day. And which skills keep turning up on the roles that
+    score well, which is the only chart here that is about the next six months
+    rather than this week.
+    """
+    since = datetime.now(UTC) - timedelta(days=days)
+    open_and_scored = (
+        col(JobPostingRow.filtered).is_(False),
+        col(JobPostingRow.closed_at).is_(None),
+    )
+
+    # Band by source. Counted over distinct job ids because one posting seen by
+    # three adapters is one job, and counting sightings would flatter whichever
+    # aggregator reposts the most.
+    source_rows = (
+        await session.execute(
+            select(
+                col(PostingSightingRow.adapter),
+                col(JobPostingRow.score_band),
+                func.count(func.distinct(col(JobPostingRow.id))),
+            )
+            .join(JobPostingRow, col(PostingSightingRow.job_id) == col(JobPostingRow.id))
+            .where(*open_and_scored)
+            .group_by(col(PostingSightingRow.adapter), col(JobPostingRow.score_band))
+        )
+    ).all()
+
+    sources: dict[str, dict[str, int]] = {}
+    for adapter, band, count in source_rows:
+        entry = sources.setdefault(adapter, {"total": 0})
+        entry[band or "unscored"] = int(count)
+        entry["total"] += int(count)
+
+    by_source_band: list[dict[str, Any]] = sorted(
+        (
+            {
+                "source": adapter,
+                "total": counts["total"],
+                "tier_a": counts.get("tier_a", 0),
+                "tier_b": counts.get("tier_b", 0),
+                "tier_c": counts.get("tier_c", 0),
+                "archive": counts.get("archive", 0),
+                # The number that decides whether a source earns its place.
+                "good_share": round(
+                    (counts.get("tier_a", 0) + counts.get("tier_b", 0)) / counts["total"], 3
+                )
+                if counts["total"]
+                else 0.0,
+            }
+            for adapter, counts in sources.items()
+        ),
+        key=lambda row: (-int(row["tier_a"]), -int(row["total"])),
+    )
+
+    # Experience asked for. "Not stated" is its own bucket and is usually the
+    # biggest one, which is the single most useful fact on this page: the
+    # experience filter can only judge the postings that named a number.
+    years_stated = col(JobPostingRow.requirements)["min_years_experience"].astext.cast(Integer)
+    by_years: list[dict[str, Any]] = [
+        {
+            "bucket": "not stated",
+            "count": await _count(session, *open_and_scored, years_stated.is_(None)),
+            "judged": False,
+        }
+    ]
+    for label, low, high in YEAR_BUCKETS:
+        by_years.append(
+            {
+                "bucket": label,
+                "count": await _count(
+                    session, *open_and_scored, years_stated >= low, years_stated < high
+                ),
+                "judged": True,
+            }
+        )
+
+    # Arrivals per day. Grouped in the database rather than pulled back and
+    # counted here, because this table is the one that keeps growing.
+    day = func.date_trunc("day", col(JobPostingRow.first_seen_at))
+    discovery = [
+        {"day": found.date().isoformat(), "count": int(count), "tier_a": int(tier_a or 0)}
+        for found, count, tier_a in (
+            await session.execute(
+                select(
+                    day,
+                    func.count(),
+                    func.count().filter(col(JobPostingRow.score_band) == "tier_a"),
+                )
+                .where(col(JobPostingRow.first_seen_at) >= since)
+                .group_by(day)
+                .order_by(day)
+            )
+        ).all()
+    ]
+
+    # Skills on the roles that score well. Required, not missing: skill-gaps
+    # already answers "what am I short of", and this answers the different
+    # question of what this corner of the market runs on.
+    wanted: Counter[str] = Counter()
+    for (requirements,) in (
+        await session.execute(
+            select(col(JobPostingRow.requirements)).where(
+                *open_and_scored,
+                col(JobPostingRow.score_band).in_(["tier_a", "tier_b"]),
+                col(JobPostingRow.requirements).is_not(None),
+            )
+        )
+    ).all():
+        for skill in (requirements or {}).get("required_skills", []):
+            wanted[str(skill)] += 1
+
+    return {
+        "by_source_band": by_source_band,
+        "by_years": by_years,
+        "discovery": discovery,
+        "top_skills": [
+            {"skill": skill, "postings": count} for skill, count in wanted.most_common(top_skills)
+        ],
+        "window_days": days,
+    }

@@ -38,7 +38,14 @@ export default async function TodayPage() {
         </SectionTitle>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           <Stat value={batch.items.length} label="in the batch" tone="accent" />
-          <Stat value={batch.prepared_today} label="prepared today" />
+          {/* Ordered newest first by the API, so this is the count at the top
+              of the list rather than a number scattered through it. */}
+          <Stat
+            value={batch.new_count}
+            label="new this run"
+            hint={batch.new_count > 0 ? "at the top of the list" : "nothing new since the last run"}
+            tone={batch.new_count > 0 ? "accent" : "ink"}
+          />
           <Stat value={batch.submitted_today} label="submitted today" />
           <Stat
             value={batch.remaining}
@@ -46,6 +53,18 @@ export default async function TodayPage() {
             hint={`cap ${batch.cap}, configurable down only`}
           />
         </div>
+
+        {/* The whole point of the batch is working through it, and a grid of
+            cards is for deciding rather than doing. */}
+        {batch.items.length > 0 ? (
+          <Link
+            href="/apply"
+            className="mt-3 inline-flex items-center gap-2 rounded-lg border border-accent-700 bg-accent/10 px-4 py-2 text-sm text-accent transition-colors hover:bg-accent/20"
+          >
+            Work through them one at a time
+            <span className="label text-accent-300">{batch.items.length} to go</span>
+          </Link>
+        ) : null}
       </section>
 
       {lastRun ? (

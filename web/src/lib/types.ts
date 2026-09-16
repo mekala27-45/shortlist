@@ -46,6 +46,10 @@ export interface JobSummary {
   salary_max: number | null;
   salary_currency: string | null;
   salary_posted: boolean;
+  /** What the posting asks for. null means it named no number, which is most of them. */
+  min_years_experience: number | null;
+  max_years_experience: number | null;
+  seniority: string | null;
   posted_at: string | null;
   first_seen_at: string;
   last_seen_at: string;
@@ -123,6 +127,13 @@ export interface TodayBatch {
   submitted_today: number;
   remaining: number;
   generated_at: string;
+  /**
+   * When the most recent ingestion run started. A posting first seen at or
+   * after this came out of that run. Measured from the run rather than from
+   * midnight, because two runs in one day would otherwise blur together.
+   */
+  new_since: string | null;
+  new_count: number;
 }
 
 export interface AdapterRun {
@@ -388,4 +399,41 @@ export interface TimelineEvent {
   detail: Record<string, unknown>;
   source: string;
   occurred_at: string;
+}
+
+/** One source's output, split by band. The shape /stats/market returns. */
+export interface MarketSource {
+  source: string;
+  total: number;
+  tier_a: number;
+  tier_b: number;
+  tier_c: number;
+  archive: number;
+  good_share: number;
+}
+
+export interface MarketYears {
+  bucket: string;
+  count: number;
+  /** False for the "not stated" bucket, which no experience rule ever judges. */
+  judged: boolean;
+}
+
+export interface MarketDay {
+  day: string;
+  count: number;
+  tier_a: number;
+}
+
+export interface MarketSkill {
+  skill: string;
+  postings: number;
+}
+
+export interface Market {
+  by_source_band: MarketSource[];
+  by_years: MarketYears[];
+  discovery: MarketDay[];
+  top_skills: MarketSkill[];
+  window_days: number;
 }

@@ -63,6 +63,14 @@ class JobSummary(BaseModel):
     salary_currency: str | None = None
     salary_posted: bool = False
 
+    # What the posting asks for, on the row rather than buried in the detail
+    # payload. It is the figure that decides whether a job is reachable, so it
+    # belongs where he is deciding. None means the posting named no number,
+    # which is most of them.
+    min_years_experience: int | None = None
+    max_years_experience: int | None = None
+    seniority: str | None = None
+
     posted_at: datetime | None
     first_seen_at: datetime
     last_seen_at: datetime
@@ -118,6 +126,12 @@ class TodayBatch(BaseModel):
     submitted_today: int
     remaining: int
     generated_at: datetime
+    # When the most recent ingestion run started. Anything first seen at or
+    # after this came out of that run, which is what "new" means here: not
+    # "today", because two runs in a day would blur together, and not "not yet
+    # opened", because this system does not track what he has read.
+    new_since: datetime | None = None
+    new_count: int = 0
 
 
 class AdapterRunOut(BaseModel):

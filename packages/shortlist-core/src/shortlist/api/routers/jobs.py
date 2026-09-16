@@ -11,7 +11,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import ColumnElement, func, select
+from sqlalchemy import ColumnElement, Integer, case, func, literal, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped
@@ -22,6 +22,7 @@ from shortlist.api.mappers import group_sightings, to_detail, to_summary
 from shortlist.api.schemas import JobDetail, JobSummary, Page, TodayBatch
 from shortlist.db.models import (
     ApplicationEventRow,
+    IngestionRunRow,
     JobPostingRow,
     PostingSightingRow,
     utcnow,
@@ -42,6 +43,14 @@ async def list_jobs(  # noqa: PLR0917 - FastAPI declares query parameters positi
     status: Annotated[list[str] | None, Query(description="Pipeline statuses to include")] = None,
     source: Annotated[str | None, Query(description="Adapter name")] = None,
     company: Annotated[str | None, Query()] = None,
+    q: Annotated[
+        str | None, Query(description="Free text over title, company and description")
+    ] = None,
+    max_years: Annotated[
+        int | None,
+        Query(ge=0, le=40, description="Only postings asking for at most this many years"),
+    ] = None,
+    remote: Annotated[str | None, Query(description="remote, hybrid or onsite")] = None,
     min_score: Annotated[float | None, Query(ge=0, le=100)] = None,
     include_filtered: Annotated[bool, Query()] = False,
     include_closed: Annotated[bool, Query()] = False,
@@ -68,6 +77,32 @@ async def list_jobs(  # noqa: PLR0917 - FastAPI declares query parameters positi
         conditions.append(col(JobPostingRow.status).in_(status))
     if company:
         conditions.append(col(JobPostingRow.company).ilike(f"%{company.casefold()}%"))
+    if q:
+        # Three columns rather than one, because "what have I seen about
+        # feature stores" is a question about the description and "anything at
+        # Ramp" is a question about the company, and making him pick which kind
+        # of search he is doing before he types is making him do the work.
+        #
+        # ILIKE and not full text search on purpose: a GIN index is worth
+        # building when the corpus stops fitting comfortably in memory, and
+        # seven thousand postings is not that. Written as one condition so the
+        # day it becomes a tsquery, it is one place.
+        needle = f"%{q.strip()}%"
+        conditions.append(
+            or_(
+                col(JobPostingRow.title).ilike(needle),
+                col(JobPostingRow.company).ilike(needle),
+                col(JobPostingRow.description_raw).ilike(needle),
+            )
+        )
+    if max_years is not None:
+        # A posting that states no number is kept, not cut. Silence is not a
+        # requirement, and treating it as one would delete most of the market:
+        # roughly two thirds of postings name no figure at all.
+        years = col(JobPostingRow.requirements)["min_years_experience"].astext.cast(Integer)
+        conditions.append(or_(years.is_(None), years <= max_years))
+    if remote:
+        conditions.append(col(JobPostingRow.location)["remote_type"].astext == remote)
     if min_score is not None:
         conditions.append(col(JobPostingRow.score_total) >= min_score)
     if posted_within_days is not None:
@@ -124,14 +159,38 @@ async def list_jobs(  # noqa: PLR0917 - FastAPI declares query parameters positi
 async def today(
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> TodayBatch:
-    """The prepared batch, ranked by score and capped.
+    """The prepared batch: what this run found first, then the best still open.
 
     The cap is a hard ceiling from settings. It is configurable down and not up,
     because volume past that point makes every application worse.
+
+    Ordered by newness before score, and the order has to be applied in the
+    query rather than to the page. Ranked by score alone, a posting found this
+    morning scoring 72 never entered the batch at all, because twenty five
+    postings from last week scored above it and the cap was already spent. The
+    result was a list that barely changed from day to day while the pipeline
+    was finding new work every run.
+
+    Newness is measured from the start of the most recent run rather than from
+    midnight, because two runs in one day would otherwise blur into each other.
     """
     settings = get_settings()
     cap = settings.daily_batch_cap
     midnight = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+
+    new_since = (
+        await session.execute(
+            select(col(IngestionRunRow.started_at))
+            .order_by(col(IngestionRunRow.started_at).desc())
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+
+    found_this_run: ColumnElement[int] = (
+        case((col(JobPostingRow.first_seen_at) >= new_since, 1), else_=0)
+        if new_since is not None
+        else literal(0)
+    )
 
     rows = (
         (
@@ -152,7 +211,10 @@ async def today(
                         ]
                     ),
                 )
-                .order_by(col(JobPostingRow.score_total).desc().nulls_last())
+                .order_by(
+                    found_this_run.desc(),
+                    col(JobPostingRow.score_total).desc().nulls_last(),
+                )
                 .limit(cap)
             )
         )
@@ -193,6 +255,8 @@ async def today(
         submitted_today=submitted_today,
         remaining=max(0, cap - prepared_today),
         generated_at=datetime.now(UTC),
+        new_since=new_since,
+        new_count=sum(1 for r in rows if new_since is not None and r.first_seen_at >= new_since),
     )
 
 

@@ -20,6 +20,7 @@ from shortlist.tracking.state import has_been_submitted
 def to_summary(row: JobPostingRow, sightings: list[PostingSightingRow] | None = None) -> JobSummary:
     posting = row_to_posting(row, sightings or [])
     score = posting.score
+    reqs = posting.requirements
     return JobSummary(
         id=posting.id,
         already_sent=has_been_submitted(posting.status),
@@ -41,6 +42,9 @@ def to_summary(row: JobPostingRow, sightings: list[PostingSightingRow] | None = 
         salary_max=posting.salary.maximum,
         salary_currency=posting.salary.currency,
         salary_posted=posting.salary.is_posted,
+        min_years_experience=reqs.min_years_experience if reqs else None,
+        max_years_experience=reqs.max_years_experience if reqs else None,
+        seniority=reqs.seniority.value if reqs else None,
         posted_at=posting.posted_at,
         first_seen_at=posting.first_seen_at,
         last_seen_at=posting.last_seen_at,
