@@ -156,6 +156,23 @@ def has_been_submitted(status: Status) -> bool:
     return status in REQUIRES_SUBMISSION
 
 
+# Postings a preparation run has no business touching: he already sent it, he
+# already said no to it, or it is gone. The union of the two sets rather than a
+# third list, so adding a state to the transition table classifies it here too.
+FINISHED_STATUSES: frozenset[Status] = REQUIRES_SUBMISSION | TERMINAL_STATUSES
+
+
+def is_finished(status: Status) -> bool:
+    """Whether the user is done with this posting.
+
+    ``prepare --force`` rebuilt documents for anything tier A or B, which meant
+    rebuilding them for applications he had already sent and skips he had
+    already made, and each one took a slot out of the daily cap. The day's batch
+    is for work that is still ahead of him.
+    """
+    return status in FINISHED_STATUSES
+
+
 class InvalidTransitionError(ValueError):
     """A move the table does not allow.
 
@@ -190,6 +207,25 @@ def move(
         )
         raise InvalidTransitionError(msg)
     return Transition(current, target, reason, when or datetime.now(UTC))
+
+
+def machine_status(current: Status, target: Status) -> Status:
+    """The status an automated run is allowed to write, which is never backwards.
+
+    An ingestion run re-sees a posting it found last week, re-scores it, and
+    would write ``scored`` over whatever the posting has become since. For a
+    posting the user submitted, skipped or had prepared, that is the one
+    direction TRANSITIONS refuses, and refusing it here is what stops a re-run
+    from rewinding his work back into the day's batch.
+
+    The score itself still updates. Only the status is held, because the score
+    is a fact about the posting and the status is a record of what he did.
+
+    Returning ``current`` rather than raising is deliberate: an ingestion run
+    re-seeing its own output is normal, not an error, and a run that stopped on
+    the first already-handled posting would stop on every run after the first.
+    """
+    return target if can_move(current, target) else current
 
 
 def is_terminal(status: Status) -> bool:

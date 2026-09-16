@@ -44,6 +44,7 @@ from shortlist.settings import Settings, get_settings
 from shortlist.tailor.master import MasterResume, load_master_resume
 from shortlist.tailor.pdf import PdfConversionError, PdfValidationError
 from shortlist.tailor.service import TailoredResume, TailoringError, TailoringService
+from shortlist.tracking.state import FINISHED_STATUSES
 
 log = get_logger(__name__)
 
@@ -286,11 +287,17 @@ class PreparationService:
             self.session.add(job)
 
     async def _candidates(self, cap: int, *, force: bool) -> list[JobPosting]:
-        """Open, unfiltered, tier A or B, not an agency repost, best first.
+        """Open, unfiltered, still ahead of him, tier A or B, not an agency
+        repost, best first.
 
         The agency exclusion is the one that matters most here. A staffing firm's
         copy of someone else's requisition scores like the real thing, and
         applying to it puts a resume in a pipeline the employer never sees.
+
+        The status exclusion is what keeps the day's batch about work he has not
+        done. Without it ``--force`` rebuilt a resume for every application he
+        had already sent and every job he had already skipped, and each one took
+        one of the twenty five slots away from a job he had not seen.
         """
         query = (
             sa_select(JobPostingRow)
@@ -298,6 +305,7 @@ class PreparationService:
                 col(JobPostingRow.closed_at).is_(None),
                 col(JobPostingRow.filtered).is_(False),
                 col(JobPostingRow.is_agency_repost).is_(False),
+                col(JobPostingRow.status).not_in([s.value for s in FINISHED_STATUSES]),
                 col(JobPostingRow.score_band).in_([b.value for b in PREPARABLE_BANDS]),
             )
             .order_by(col(JobPostingRow.score_total).desc())

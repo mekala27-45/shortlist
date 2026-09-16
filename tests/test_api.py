@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import uuid
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime
 from pathlib import Path
@@ -600,6 +601,62 @@ async def test_marking_an_application_submitted_is_idempotent(
     events = (await client.get(f"/jobs/{target['id']}/timeline")).json()
     submissions = [e for e in events if e["kind"] == "submitted_by_user"]
     assert len(submissions) == 1
+
+
+@requires_db
+async def test_pressing_sent_again_after_a_rewind_repairs_the_status(
+    client: httpx.AsyncClient, populated: AsyncSession
+) -> None:
+    """The bug this handler was rewritten for.
+
+    An ingestion run used to write ``scored`` over the status of a posting the
+    user had already submitted. The event row survived, so the next press
+    reached the insert, hit the unique constraint and returned a 500, and the
+    status could never be repaired by hand.
+    """
+    from shortlist.db.models import JobPostingRow
+    from shortlist.schema.enums import ApplicationStatus
+
+    jobs = (await client.get("/jobs", params={"limit": 20})).json()["items"]
+    target = next(j for j in jobs if j["status"] == "scored")
+    assert (await client.post(f"/jobs/{target['id']}/submitted")).status_code == 200
+
+    # Rewind it the way an ingestion run used to.
+    job = await populated.get(JobPostingRow, uuid.UUID(target["id"]))
+    assert job is not None
+    job.status = ApplicationStatus.SCORED.value
+    populated.add(job)
+    await populated.commit()
+
+    again = await client.post(f"/jobs/{target['id']}/submitted")
+    assert again.status_code == 200
+    assert again.json()["status"] == "submitted"
+
+    events = (await client.get(f"/jobs/{target['id']}/timeline")).json()
+    assert len([e for e in events if e["kind"] == "submitted_by_user"]) == 1
+
+
+@requires_db
+async def test_a_submission_event_does_not_drag_a_later_status_backwards(
+    client: httpx.AsyncClient, populated: AsyncSession
+) -> None:
+    """Reconciling is forwards only. A screen is past submitted and stays there."""
+    from shortlist.db.models import JobPostingRow
+    from shortlist.schema.enums import ApplicationStatus
+
+    jobs = (await client.get("/jobs", params={"limit": 20})).json()["items"]
+    target = next(j for j in jobs if j["status"] == "scored")
+    assert (await client.post(f"/jobs/{target['id']}/submitted")).status_code == 200
+
+    job = await populated.get(JobPostingRow, uuid.UUID(target["id"]))
+    assert job is not None
+    job.status = ApplicationStatus.SCREEN.value
+    populated.add(job)
+    await populated.commit()
+
+    again = await client.post(f"/jobs/{target['id']}/submitted")
+    assert again.status_code == 200
+    assert again.json()["status"] == "screen"
 
 
 @requires_db

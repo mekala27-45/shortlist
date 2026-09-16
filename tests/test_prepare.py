@@ -213,6 +213,42 @@ async def test_re_preparing_the_same_posting_replaces_its_row(
 
 @requires_db
 @needs_libreoffice
+async def test_force_does_not_re_prepare_work_he_has_already_finished(
+    session: AsyncSession,
+    settings: Settings,
+    lenient_transport: ReplayTransport,
+    fixture_dir: Path,
+) -> None:
+    """``--force`` is for rebuilding documents, not for reopening decisions.
+
+    It used to select on band alone, so a re-run rebuilt a resume for every
+    application he had already submitted and every job he had already skipped,
+    and each one took one of the daily slots away from a job he had not seen.
+    """
+    await _ingest(session, settings, lenient_transport, fixture_dir)
+    service = PreparationService(session, settings=settings)
+    first = await service.prepare_batch(limit=3)
+    assert len(first.prepared) >= 2
+
+    sent, skipped = first.prepared[0].posting.id, first.prepared[1].posting.id
+    for job_id, status in (
+        (sent, ApplicationStatus.SUBMITTED),
+        (skipped, ApplicationStatus.WITHDRAWN),
+    ):
+        row = await session.get(JobPostingRow, job_id)
+        assert row is not None
+        row.status = status.value
+        session.add(row)
+    await session.commit()
+
+    again = await service.prepare_batch(limit=3, force=True)
+    revisited = {item.posting.id for item in again.prepared}
+    assert sent not in revisited, "a submitted application was prepared again"
+    assert skipped not in revisited, "a skipped job came back into the batch"
+
+
+@requires_db
+@needs_libreoffice
 async def test_every_prepared_application_carries_its_open_questions(
     session: AsyncSession,
     settings: Settings,

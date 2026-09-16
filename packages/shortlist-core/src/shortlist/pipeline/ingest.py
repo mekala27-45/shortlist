@@ -81,6 +81,7 @@ from shortlist.score.embeddings import Calibration, EmbeddingService
 from shortlist.score.filters import apply_filters, flag_counts, rejection_counts
 from shortlist.score.scorer import ScoringInputs, score_posting
 from shortlist.settings import Settings, get_settings
+from shortlist.tracking.state import machine_status
 
 log = get_logger(__name__)
 
@@ -484,7 +485,7 @@ class IngestionPipeline:
 
             if outcome.rejected:
                 report.filtered += 1
-                posting.status = ApplicationStatus.DISCOVERED
+                posting.status = machine_status(posting.status, ApplicationStatus.DISCOVERED)
                 await self.postings.upsert(posting)
                 await self.postings.set_filter_verdict(
                     posting.id,
@@ -526,7 +527,10 @@ class IngestionPipeline:
                 is_target_company=normalize_company(posting.company_raw) in watchlist,
             )
             posting.score = score_posting(posting, inputs, flags=outcome.flags)
-            posting.status = ApplicationStatus.SCORED
+            # The score is a fact about the posting and always updates. The
+            # status is a record of what the user did with it, so a re-run may
+            # only advance it: see machine_status.
+            posting.status = machine_status(posting.status, ApplicationStatus.SCORED)
             report.scored += 1
             report.score_values.append(posting.score.total)
             bands[posting.score.band.value] += 1

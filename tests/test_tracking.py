@@ -43,6 +43,7 @@ from shortlist.tracking import (
     can_move,
     classify,
     draft,
+    machine_status,
     match_message,
     move,
     should_draft_follow_up,
@@ -272,6 +273,28 @@ def test_the_transition_table_allows_forward_moves_only() -> None:
     assert not can_move(Status.SUBMITTED, Status.ONSITE)
     assert not can_move(Status.REJECTED, Status.SCREEN)
     assert not can_move(Status.ONSITE, Status.SCREEN)
+
+
+def test_a_re_run_never_rewinds_a_posting_the_user_has_acted_on() -> None:
+    """The bug that put submitted applications back in the daily batch.
+
+    Every ingestion run re-scores postings it has seen before, and it used to
+    write ``scored`` over whatever they had become. A posting he submitted came
+    back as unsent work, and a posting he skipped came back at all.
+    """
+    assert machine_status(Status.DISCOVERED, Status.SCORED) is Status.SCORED
+    assert machine_status(Status.SCORED, Status.SCORED) is Status.SCORED
+
+    for held in (
+        Status.PREPARED,
+        Status.SUBMITTED,
+        Status.SCREEN,
+        Status.REJECTED,
+        Status.WITHDRAWN,
+        Status.CLOSED,
+    ):
+        assert machine_status(held, Status.SCORED) is held
+        assert machine_status(held, Status.DISCOVERED) is held
 
 
 def test_an_undeclared_transition_raises_rather_than_being_written() -> None:
