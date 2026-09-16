@@ -29,11 +29,22 @@ rules:
     reject_seniority: [principal, director, manager, vp]
     reason: "seniority is above the target band"
 
+  # Four, because that is what Ajay has. Set to 8 until 16 Sep 2026, where it
+  # rejected almost nothing and he kept seeing roles asking for more experience
+  # than he can claim.
+  #
+  # It only fires when the posting states a number. A posting that says nothing
+  # about years is not rejected here, because silence is not a requirement.
+  #
+  # Raise it with `shortlist refilter --max-years N --dry-run` first, which
+  # re-applies the whole filter set to what is already stored and prints what
+  # each value would cost, so the number is chosen against the real market
+  # rather than guessed.
   - id: experience_ceiling
     action: reject
     enabled: true
-    max_min_years: 8
-    reason: "asks for more than eight years of experience"
+    max_min_years: 4
+    reason: "asks for more experience than four years"
 
   - id: onsite_outside_commute
     action: reject

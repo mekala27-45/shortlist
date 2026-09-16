@@ -172,14 +172,29 @@ def _inline_defs(schema: dict[str, Any]) -> dict[str, Any]:
 
 # --- The no-key path ------------------------------------------------------
 
-_YEARS_RANGE = re.compile(
-    r"(\d{1,2})\s*(?:\+|plus)?\s*(?:-|to|\u2013)\s*(\d{1,2})\s*(?:\+)?\s*(?:years|yrs|yr)",
+# Every "N years" in a posting, range or single figure, with the range arm
+# optional so one pass finds both shapes in the order they were written.
+_YEARS_ANY = re.compile(
+    r"(?P<lo>\d{1,2})\s*(?:\+|plus)?\s*"
+    r"(?:(?:-|to|\u2013)\s*(?P<hi>\d{1,2})\s*\+?\s*)?"
+    r"(?:years?|yrs?)\b",
     re.IGNORECASE,
 )
-_YEARS_MIN = re.compile(
-    r"(?:minimum|at least|a minimum of|over|more than)?\s*(\d{1,2})\s*\+?\s*(?:years|yrs)\b",
+# A figure is a requirement only when the sentence around it is about
+# experience. Postings say "five years of double digit growth" and "a two year
+# roadmap", and reading either as a requirement throws away a reachable job.
+_EXPERIENCE_NEARBY = re.compile(
+    r"\b(experience|experienced|background|track record|hands[- ]on|"
+    r"professional|industry|practical|working|worked|expertise|"
+    r"proficiency|building|developing)\b",
     re.IGNORECASE,
 )
+# "a 4 year degree" is a credential, not a length of career.
+_YEARS_OF_SCHOOL = re.compile(
+    r"^\W{0,3}(degree|program|programme|university|college|diploma|course)\b",
+    re.IGNORECASE,
+)
+_YEARS_WINDOW = 56
 _CLEARANCE = re.compile(
     r"\b(security clearance|ts/sci|top secret|secret clearance|public trust|"
     r"polygraph|dod clearance)\b",
@@ -501,12 +516,34 @@ def _split_preferred(text: str) -> tuple[str, str]:
 
 
 def _years(text: str) -> tuple[int | None, int | None]:
-    if match := _YEARS_RANGE.search(text):
-        lo, hi = int(match.group(1)), int(match.group(2))
-        return (lo, hi) if lo <= hi else (hi, lo)
-    if match := _YEARS_MIN.search(text):
-        value = int(match.group(1))
-        return (value, None) if 0 < value <= 40 else (None, None)
+    """How much experience the posting asks for, and the top of its range.
+
+    The first figure that is actually about experience, not the first figure in
+    the text. Postings are full of numbers of years that are not requirements:
+    a four year degree, five years of double digit growth, a two year roadmap.
+    Reading one of those as the requirement was survivable while the ceiling sat
+    at eight years and almost nothing hit it. At four it decides whether a job
+    reaches him, so it has to read the right number.
+
+    First rather than lowest, because a posting states its overall requirement
+    before it starts listing per-skill ones, and "five years of experience,
+    including two with Kubernetes" is a five year job.
+    """
+    for match in _YEARS_ANY.finditer(text):
+        tail = text[match.end() : match.end() + 28]
+        if _YEARS_OF_SCHOOL.match(tail):
+            continue
+        window = text[max(0, match.start() - _YEARS_WINDOW) : match.end() + _YEARS_WINDOW]
+        if not _EXPERIENCE_NEARBY.search(window):
+            continue
+        lo = int(match.group("lo"))
+        raw_hi = match.group("hi")
+        hi = int(raw_hi) if raw_hi is not None else None
+        if hi is not None and hi < lo:
+            lo, hi = hi, lo
+        if not 0 < lo <= 40:
+            continue
+        return lo, (hi if hi is not None and hi <= 40 else None)
     return None, None
 
 

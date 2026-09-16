@@ -13,6 +13,7 @@ from shortlist.extract import load_vocabulary, normalize_requirements
 from shortlist.extract.providers import (
     AnthropicExtractor,
     VocabularyExtractor,
+    _years,
     unknown_requirement_terms,
 )
 from shortlist.extract.service import ExtractionService
@@ -169,6 +170,36 @@ def test_normalization_is_idempotent_and_keeps_unknowns(vocabulary: SkillVocabul
     assert once.domain_tags == ["mlops"]
     assert once.red_flags == ["unpaid"]
     assert normalize_requirements(once, vocabulary) == once
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("5+ years of experience in machine learning", (5, None)),
+        ("3-5 years of professional experience", (3, 5)),
+        ("Minimum 8 years of industry experience required", (8, None)),
+        ("Bachelor's degree plus 1 year of experience", (1, None)),
+        ("6 to 9 years of relevant experience", (6, 9)),
+        ("At least 10 years experience leading teams", (10, None)),
+        # A number of years that is not a requirement.
+        ("We have delivered five years of double digit growth. 3+ years of experience.", (3, None)),
+        ("Requires a 4 year degree and 2+ years of hands-on experience", (2, None)),
+        ("You will own a 3 year product vision", (None, None)),
+        ("Our two year roadmap is ambitious", (None, None)),
+        ("No experience requirement is stated here", (None, None)),
+    ],
+)
+def test_years_reads_the_requirement_and_not_the_first_number(
+    text: str, expected: tuple[int | None, int | None]
+) -> None:
+    """The figure that decides whether a job reaches him has to be the right one.
+
+    Postings are full of numbers of years that are not requirements. Reading a
+    four year degree or five years of company growth as the experience bar was
+    survivable while the ceiling sat at eight and almost nothing hit it. At four
+    it decides what he sees.
+    """
+    assert _years(text) == expected
 
 
 def test_requirements_model_rejects_unknown_fields() -> None:

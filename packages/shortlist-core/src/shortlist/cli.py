@@ -3,6 +3,7 @@
 shortlist seed            load config/companies.yaml into the watchlist
 shortlist resolve-ats     probe ATS endpoints for every watchlist company
 shortlist ingest          one ingestion run
+shortlist refilter        re-apply the filters to what is stored, and say what changes
 shortlist prepare         tailor a resume, answer sheet and letter for the batch
 shortlist fill            open each prepared application and fill it. Never submits.
 shortlist track           read replies, classify them, move applications along
@@ -26,6 +27,7 @@ import socket
 import subprocess
 import sys
 import time
+import uuid
 from collections.abc import Callable, Coroutine
 from pathlib import Path
 from typing import Annotated, Any
@@ -33,6 +35,7 @@ from typing import Annotated, Any
 import typer
 
 from shortlist.logging_setup import configure_logging
+from shortlist.schema.enums import ApplicationStatus
 from shortlist.settings import get_settings
 
 # One connection to a container on the same machine. Long enough for a cold
@@ -448,6 +451,200 @@ def ingest(
         await dispose_engine(settings)
 
     _run(run, settings)
+
+
+@app.command()
+def refilter(
+    max_years: Annotated[
+        int | None,
+        typer.Option(help="Try this experience ceiling instead of the one in filters.yaml"),
+    ] = None,
+    sweep: Annotated[
+        bool, typer.Option(help="Print the cost of every ceiling from 2 to 10 and stop")
+    ] = False,
+    apply: Annotated[
+        bool, typer.Option(help="Write the verdicts. Without this nothing is changed")
+    ] = False,
+) -> None:
+    """Re-run the filters over everything already stored, and say what changes.
+
+    Filter thresholds are the settings in this system with the most expensive
+    failure mode and the least visible one. Too loose and the day's batch fills
+    with jobs he cannot get. Too tight and a job he could have had is deleted
+    before he ever sees it, silently, because a rejected posting is stored and
+    never surfaced.
+
+    Choosing one by reasoning about it does not work. The honest way is to try
+    the number against the market actually in the database and look at what it
+    costs, which is what --sweep prints. Nothing is written without --apply.
+    """
+    settings = _boot()
+
+    async def run() -> None:
+        from shortlist.db.session import dispose_engine, session_scope
+
+        async with session_scope(settings) as session:
+            postings, state = await _stored_postings(session)
+            if not postings:
+                typer.echo("nothing stored yet. Run 'shortlist ingest' first.")
+            elif sweep:
+                _print_ceiling_sweep(postings, settings)
+            else:
+                await _apply_refilter(
+                    session, postings, state, settings, max_years=max_years, write=apply
+                )
+        await dispose_engine(settings)
+
+    _run(run, settings)
+
+
+async def _stored_postings(session: Any) -> tuple[list[Any], dict[str, Any]]:
+    """Every open posting, rebuilt into the shape the filters expect.
+
+    Also returns what the last verdict was and which postings he has already
+    finished with, because re-filtering must never retroactively reject a job
+    he already applied to.
+    """
+    from sqlalchemy import select
+    from sqlmodel import col
+
+    from shortlist.db.models import JobPostingRow, PostingSightingRow
+    from shortlist.db.repository import row_to_posting
+    from shortlist.tracking.state import FINISHED_STATUSES
+
+    rows = list(
+        (await session.execute(select(JobPostingRow).where(col(JobPostingRow.closed_at).is_(None))))
+        .scalars()
+        .all()
+    )
+    sightings: dict[uuid.UUID, list[Any]] = {}
+    for sighting in (await session.execute(select(PostingSightingRow))).scalars().all():
+        sightings.setdefault(sighting.job_id, []).append(sighting)
+
+    state = {
+        "filtered": {row.id: bool(row.filtered) for row in rows},
+        "finished": {row.id for row in rows if ApplicationStatus(row.status) in FINISHED_STATUSES},
+    }
+    return [row_to_posting(row, sightings.get(row.id, [])) for row in rows], state
+
+
+def _config_with_ceiling(settings: Any, years: int | None) -> Any:
+    """The configured rule set with one number changed, and nothing else."""
+    from shortlist.score.config import FilterConfig, FilterRule, load_filter_config
+
+    base = load_filter_config(Path(settings.config_dir) / "filters.yaml")
+    if years is None:
+        return base
+    return FilterConfig(
+        rules=tuple(
+            FilterRule(
+                id=rule.id,
+                action=rule.action,
+                enabled=rule.enabled,
+                reason=(
+                    f"asks for more experience than {years} years"
+                    if rule.id == "experience_ceiling"
+                    else rule.reason
+                ),
+                params=(
+                    {**rule.params, "max_min_years": years}
+                    if rule.id == "experience_ceiling"
+                    else rule.params
+                ),
+            )
+            for rule in base.rules
+        )
+    )
+
+
+def _print_ceiling_sweep(postings: list[Any], settings: Any) -> None:
+    """What each experience ceiling would cost, side by side."""
+    from shortlist.score.filters import apply_filters
+
+    typer.echo(f"{len(postings)} open postings stored\n")
+    typer.echo(f"{'ceiling':>9}  {'surviving':>9}  {'cut here':>9}  {'no years stated':>16}")
+    for years in range(2, 11):
+        config = _config_with_ceiling(settings, years)
+        outcomes = [apply_filters(posting, config) for posting in postings]
+        survived = sum(not o.rejected for o in outcomes)
+        by_rule = sum(
+            1
+            for o in outcomes
+            if o.rejected and o.rejected_by and o.rejected_by.rule == "experience_ceiling"
+        )
+        silent = sum(
+            1
+            for posting, outcome in zip(postings, outcomes, strict=True)
+            if not outcome.rejected
+            and (posting.requirements is None or posting.requirements.min_years_experience is None)
+        )
+        typer.echo(f"{years:>9}  {survived:>9}  {by_rule:>9}  {silent:>16}")
+    typer.echo(
+        "\n'cut here' is how many this rule rejects on its own. 'no years stated' is how many"
+        "\nsurvive without naming a number, which this rule never judges either way."
+    )
+
+
+async def _apply_refilter(
+    session: Any,
+    postings: list[Any],
+    state: dict[str, Any],
+    settings: Any,
+    *,
+    max_years: int | None,
+    write: bool,
+) -> None:
+    """Print the difference this filter set would make, and optionally write it."""
+    from collections import Counter
+
+    from shortlist.db.repository import PostingRepository
+    from shortlist.score.filters import apply_filters
+
+    config = _config_with_ceiling(settings, max_years)
+    outcomes = [apply_filters(posting, config) for posting in postings]
+    was_filtered: dict[uuid.UUID, bool] = state["filtered"]
+    finished: set[uuid.UUID] = state["finished"]
+
+    rejected: Counter[str] = Counter()
+    admitted = 0
+    protected = 0
+    for posting, outcome in zip(postings, outcomes, strict=True):
+        before = was_filtered[posting.id]
+        if outcome.rejected and not before:
+            if posting.id in finished:
+                protected += 1
+                continue
+            rejected[outcome.rejected_by.rule if outcome.rejected_by else "unknown"] += 1
+        elif not outcome.rejected and before:
+            admitted += 1
+
+    surviving = sum(not outcome.rejected for outcome in outcomes)
+    typer.echo(f"{len(postings)} open postings stored")
+    typer.echo(f"{sum(was_filtered.values())} filtered before, {len(postings) - surviving} after")
+    typer.echo(f"\n{sum(rejected.values())} newly rejected:")
+    for rule, count in rejected.most_common():
+        typer.echo(f"  {count:>5}  {rule}")
+    if admitted:
+        typer.echo(f"\n{admitted} would come back in.")
+    if protected:
+        typer.echo(f"\n{protected} already applied to or skipped, left alone either way.")
+
+    if not write:
+        typer.echo("\nNothing was changed. Pass --apply to write these verdicts.")
+        return
+
+    repo = PostingRepository(session)
+    for posting, outcome in zip(postings, outcomes, strict=True):
+        if posting.id in finished:
+            continue
+        await repo.set_filter_verdict(
+            posting.id,
+            rule=outcome.rejected_by.rule if outcome.rejected_by else None,
+            reason=outcome.rejected_by.reason if outcome.rejected_by else None,
+            flags=[flag.model_dump(mode="json") for flag in outcome.flags],
+        )
+    await session.commit()
+    typer.echo("\nWritten. Run 'shortlist prepare --force' to rebuild the batch.")
 
 
 @app.command()
