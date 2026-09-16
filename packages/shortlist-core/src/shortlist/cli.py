@@ -14,15 +14,18 @@ shortlist gmail-auth      the one time Gmail consent flow, read-only scope
 shortlist record-fixtures capture live responses over the synthesized ones
 shortlist serve           the API, for local development
 shortlist up              database, API and dashboard together, in one window
+shortlist down            stop what 'up' started, from any window
 """
 
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import os
 import re
 import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -45,6 +48,14 @@ DB_CONNECT_TIMEOUT_SECONDS = 10.0
 # look like a hang if the wait is short.
 STARTUP_TIMEOUT_SECONDS = 90.0
 REPO_ROOT = Path(__file__).resolve().parents[4]
+
+# What 'up' started, so 'down' can stop exactly that and nothing else.
+#
+# Killing whatever holds a port is the obvious implementation and the wrong one:
+# port 3000 is the default for every JavaScript dev server on the machine, and a
+# tool that stops "the thing on 3000" will one day stop somebody else's work.
+# This file means 'down' only ever stops processes this command started.
+RUN_FILE = REPO_ROOT / "var" / "run" / "services.json"
 
 app = typer.Typer(
     add_completion=False,
@@ -137,6 +148,38 @@ def _run(main: Callable[[], Coroutine[Any, Any, None]], settings: Any) -> None:
         if "does not exist" not in str(exc):
             raise
         _fail(_DB_EMPTY, exc)
+
+
+def _compose_down(settings: Any) -> None:
+    """Stop the database container, keeping its volume.
+
+    ``stop`` rather than ``down``, because ``down`` removes the container and,
+    depending on how it was written, can take the volume with it. Everything the
+    pipeline has ever found lives in that volume.
+    """
+    docker = shutil.which("docker")
+    if docker is None:
+        typer.secho(
+            "docker is not on PATH, so the database container was left alone.",
+            fg=typer.colors.YELLOW,
+        )
+        return
+    result = subprocess.run(  # noqa: S603 - argv is fixed and the binary is which-resolved
+        [docker, "compose", "stop", "db"],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if result.returncode == 0:
+        typer.echo("database   stopped, its data kept")
+    else:
+        typer.secho(
+            f"could not stop the database container:\n{result.stderr.strip()}",
+            fg=typer.colors.YELLOW,
+            err=True,
+        )
+    del settings
 
 
 def _compose_up(settings: Any) -> None:
@@ -1114,7 +1157,8 @@ def up(  # noqa: PLR0917 - typer declares options positionally
             if dashboard is not None:
                 children.append(dashboard)
 
-        typer.echo("Ctrl+C to stop everything.\n")
+        _record_services(children, api_port=port, web_port=web_port if web else None)
+        typer.echo("Ctrl+C to stop everything, or 'uv run shortlist down' from another window.\n")
         while True:
             for child in children:
                 if child.poll() is not None:
@@ -1129,12 +1173,183 @@ def up(  # noqa: PLR0917 - typer declares options positionally
                         err=True,
                     )
                     _stop(children)
+                    _clear_services()
                     raise typer.Exit(1)
             time.sleep(0.5)
     except KeyboardInterrupt:
         typer.echo("\nstopping")
         _stop(children)
+        _clear_services()
         typer.echo("stopped. The database container is still up; 'docker compose stop' ends it.")
+
+
+def _record_services(
+    children: list[subprocess.Popen[bytes]], *, api_port: int, web_port: int | None
+) -> None:
+    """Write down what was started, so another window can stop it.
+
+    Best effort. A failure here costs the convenience of 'shortlist down' and
+    nothing else, so it never interrupts a working server.
+    """
+    with contextlib.suppress(OSError):
+        RUN_FILE.parent.mkdir(parents=True, exist_ok=True)
+        RUN_FILE.write_text(
+            json.dumps(
+                {
+                    "pids": [child.pid for child in children],
+                    "api_port": api_port,
+                    "web_port": web_port,
+                    "started_at": time.time(),
+                },
+                indent=2,
+            ),
+            encoding="utf-8",
+        )
+
+
+def _clear_services() -> None:
+    with contextlib.suppress(OSError):
+        RUN_FILE.unlink(missing_ok=True)
+
+
+def _still_running(pid: int) -> bool:
+    """Whether this process id is alive, without signalling it.
+
+    On POSIX, signal 0 is the documented way to ask. On Windows os.kill with 0
+    raises for a live process as readily as a dead one, so the question is put
+    to the operating system through tasklist instead.
+    """
+    if os.name == "nt":
+        tasklist = shutil.which("tasklist")
+        if tasklist is None:
+            return True
+        result = subprocess.run(  # noqa: S603 - fixed argv, no shell
+            [tasklist, "/FI", f"PID eq {pid}", "/NH"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        return str(pid) in result.stdout
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
+def _end(pid: int) -> bool:
+    """Ask the process to stop, then insist. True if it is gone afterwards."""
+    if not _still_running(pid):
+        return True
+    try:
+        if os.name == "nt":
+            taskkill = shutil.which("taskkill")
+            if taskkill is None:
+                return False
+            # /T because the dashboard is npm with a node server underneath it,
+            # and stopping the parent alone leaves the port held.
+            subprocess.run(  # noqa: S603 - fixed argv, no shell
+                [taskkill, "/PID", str(pid), "/T", "/F"],
+                capture_output=True,
+                check=False,
+            )
+        else:
+            os.kill(pid, signal.SIGTERM)
+            for _ in range(20):
+                if not _still_running(pid):
+                    break
+                time.sleep(0.25)
+            if _still_running(pid):
+                os.kill(pid, signal.SIGKILL)
+    except (ProcessLookupError, PermissionError, OSError):
+        return not _still_running(pid)
+    time.sleep(0.4)
+    return not _still_running(pid)
+
+
+def _report_busy_ports(state: dict[str, Any]) -> None:
+    """Say which of the two ports is still held, after stopping what we started.
+
+    The file is what this command acts on; the port is what he experiences. When
+    they disagree, something outside this tool has the port and the only useful
+    answer is how to find it.
+    """
+    for port, label, flag in (
+        (int(state.get("api_port") or 8000), "the API", "--port"),
+        (int(state.get("web_port") or 3000), "the dashboard", "--web-port"),
+    ):
+        if not _port_in_use("127.0.0.1", port):
+            continue
+        typer.secho(
+            f"\nPort {port} is still busy, so something this command did not start is "
+            f"holding it ({label}'s port).\n"
+            f"Find it with:\n\n"
+            f"    netstat -ano | findstr :{port}\n\n"
+            f"and stop that process id, or start on another port with {flag}.",
+            fg=typer.colors.YELLOW,
+            err=True,
+        )
+
+
+@app.command()
+def down(
+    database: Annotated[bool, typer.Option(help="Also stop the Postgres container")] = False,
+) -> None:
+    """Stop the API and dashboard that 'shortlist up' started.
+
+    Only those. It works from a file 'up' writes rather than from whatever holds
+    the port, because port 3000 is the default for every JavaScript dev server
+    on the machine and a command that stops "the thing on 3000" will eventually
+    stop somebody else's work.
+
+    The cost of that choice is that it cannot help with a server started before
+    this command existed, or one started by hand. For those it says which port
+    is still busy and how to find the process, which is the same answer 'up'
+    gives.
+    """
+    settings = _boot()
+
+    state: dict[str, Any] = {}
+    if RUN_FILE.exists():
+        try:
+            state = json.loads(RUN_FILE.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            state = {}
+
+    pids = [int(pid) for pid in state.get("pids", [])]
+    stopped = 0
+    stubborn: list[int] = []
+    for pid in pids:
+        if not _still_running(pid):
+            continue
+        if _end(pid):
+            stopped += 1
+        else:
+            stubborn.append(pid)
+
+    _clear_services()
+
+    if stopped:
+        typer.echo(f"stopped {stopped} service{'' if stopped == 1 else 's'}")
+    elif not pids:
+        typer.echo("nothing recorded as running")
+    else:
+        typer.echo("everything that was recorded had already stopped")
+
+    if stubborn:
+        typer.secho(
+            f"could not stop: {', '.join(str(pid) for pid in stubborn)}",
+            fg=typer.colors.YELLOW,
+            err=True,
+        )
+
+    # Whatever the file said, the ports are the thing that actually matters.
+    _report_busy_ports(state)
+
+    if database:
+        _compose_down(settings)
 
 
 def _print_report(report: Any) -> None:
