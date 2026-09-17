@@ -74,7 +74,7 @@ jobs:
       SHORTLIST_ENV: ci
       SHORTLIST_TEST_DATABASE_URL: postgresql+asyncpg://shortlist:shortlist@localhost:5432/shortlist_test
       SHORTLIST_DATABASE_URL: postgresql+asyncpg://shortlist:shortlist@localhost:5432/shortlist_test
-      SHORTLIST_CONTACT_EMAIL: you@example.com
+      SHORTLIST_CONTACT_EMAIL: ci@example.com
     steps:
       - uses: actions/checkout@v4
       - name: install LibreOffice

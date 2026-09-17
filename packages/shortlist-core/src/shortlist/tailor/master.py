@@ -27,6 +27,7 @@ from typing import Annotated, Any, Literal, Self
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from shortlist.config_files import read_private_config
 from shortlist.extract.vocabulary import load_vocabulary
 from shortlist.score.config import load_scoring_config
 from shortlist.settings import Settings, get_settings
@@ -537,7 +538,7 @@ def known_tags(settings: Settings | None = None) -> frozenset[str]:
 def load_master_resume(
     path: Path, *, validate_tags: bool = True, settings: Settings | None = None
 ) -> MasterResume:
-    raw: Any = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    raw: Any = yaml.safe_load(read_private_config(path)) or {}
     if not isinstance(raw, dict):
         msg = f"{path} does not contain a YAML mapping"
         raise ValueError(msg)

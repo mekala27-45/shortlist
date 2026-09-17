@@ -1,0 +1,151 @@
+# An example, not a person. Copy it to config/candidate.yaml and describe
+# yourself. That file is gitignored, so what you write stays on your machine.
+#
+# The structured model of the candidate's experience that scoring compares
+# against.
+#
+# This is the scoring input. Phase 2 adds config/master_resume.yaml, which is
+# the bullet library the tailoring engine selects from. They are kept separate
+# on purpose: scoring needs a compact model of what the person can do, and
+# tailoring needs the exact sentences the person wrote. A test in Phase 2
+# asserts that every skill named here appears somewhere in the master resume,
+# so the two cannot drift into disagreement.
+
+identity:
+  name: Jordan Avery Reyes
+  title: AI/ML Engineer
+  location: "Jersey City, NJ"
+  email: jordan.reyes@example.com
+
+experience:
+  total_years: 4
+  # Where the years actually sit, used by the seniority component and readable
+  # on the dashboard when a score needs explaining.
+  breakdown:
+    production_ml: 2
+    data_platform_engineering: 2
+    frontier_model_evaluation: 4
+
+authorization:
+  authorized_to_work_us: true
+  requires_sponsorship_now: false
+
+target_roles:
+  - ml_engineer
+  - mlops_engineer
+  - ml_platform_engineer
+  - applied_ml_engineer
+
+# Skills by canonical id from skills.yaml. ``core`` is what the person is hired
+# for and counts fully toward coverage. ``working`` is real but secondary and
+# counts at the reduced weight below. Nothing is listed here that is not backed
+# by the master resume.
+skills:
+  core_weight: 1.0
+  working_weight: 0.7
+  core:
+    - python
+    - sql
+    - pytorch
+    - scikit_learn
+    - xgboost
+    - lightgbm
+    - pandas
+    - numpy
+    - mlflow
+    - databricks
+    - delta_lake
+    - spark
+    - airflow
+    - docker
+    - terraform
+    - ci_cd
+    - etl
+    - mlops
+    - model_serving
+    - model_monitoring
+    - feature_engineering
+    - forecasting
+    - experimentation
+    - azure
+    - postgres
+    - git
+    - testing
+    - fastapi
+    - model_evaluation
+    - agent_evaluation
+    - rlhf
+    - red_teaming
+    - prompt_engineering
+    - power_bi
+  working:
+    - typescript
+    - go
+    - bash
+    - r_lang
+    - tensorflow
+    - huggingface
+    - scipy
+    - statsmodels
+    - deep_learning
+    - nlp
+    - llm
+    - embeddings
+    - recsys
+    - kubernetes
+    - kafka
+    - dbt
+    - data_modeling
+    - data_quality
+    - aws
+    - gcp
+    - snowflake
+    - mongodb
+    - redis
+    - mysql
+    - weights_and_biases
+    - tableau
+    - visualization
+    - system_design
+    - agile
+    - fine_tuning
+
+domains:
+  - pricing
+  - forecasting
+  - recsys
+  - retail
+  - platform
+  - mlops
+  - llm_eval
+  - agent_eval
+  - supply_chain
+
+location:
+  base: "Jersey City, NJ"
+  accepts_remote: true
+  accepts_hybrid_in_metro: true
+  willing_to_relocate: false
+
+# The text embedded for the semantic fit component. It is a compressed version
+# of the resume summary and the strongest experience bullets, written once and
+# kept short, because an embedding of a full two page resume is dominated by
+# boilerplate and stops discriminating between postings.
+semantic_profile: |
+  Machine learning engineer with four years across production machine learning,
+  data platform engineering and model evaluation. Builds and operates the
+  machine learning platform behind retail pricing on Spark and Delta Lake with
+  a model registry and infrastructure in Terraform. Ships models that automate
+  promotion selection and set markdowns from demand elasticity, pushing
+  predictions into downstream services. Standardizes MLOps across model and
+  ingestion pipelines: containerized inference, unified lineage and registry
+  promotion, blue-green releases through CI, automated A/B testing, model
+  monitoring and drift detection. Builds ingestion, validation and enrichment
+  pipelines with PySpark and Airflow, and the reusable connector libraries a
+  platform team works on top of. Writes advanced SQL across Postgres and
+  Snowflake, and builds the dashboards and runbooks that make a platform
+  operable. Evaluates large language models on contract: authoring benchmark
+  tasks with hidden test suites, scoring long horizon coding agent trajectories
+  for tool use correctness and recovery from failure, and building
+  containerized environments with automated verification. Master of Science in
+  Data Science.

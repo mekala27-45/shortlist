@@ -1,0 +1,194 @@
+# Everything a job application form asks for that is not on the resume.
+#
+# An example, not a person. Copy it to config/profile.yaml and put your own details in.
+# That file is gitignored, so what you write here stays on your machine and
+# never reaches a commit.
+#
+# The experience_years block is the part worth reading: years are derived from
+# the role dates in master_resume.yaml rather than typed, so they cannot go stale.
+version: 1
+personal:
+  legal_name: Jordan Avery Reyes
+  preferred_name: Jordan
+  email: jordan.reyes@example.com
+  phone: (555) 010-4477
+  address_line1: 118 Warren Street
+  address_line2: null
+  city: Jersey City
+  state: NJ
+  postal_code: '07302'
+  country: United States
+links:
+  linkedin: linkedin.com/in/example
+  github: github.com/example
+  portfolio: example.github.io
+authorization:
+  authorized_to_work_us: true
+  requires_sponsorship_now: false
+  requires_sponsorship_future: false
+  visa_status_disclosure: Authorized to work in the US, no sponsorship required
+preferences:
+  remote_preference: remote_or_hybrid_nyc_metro
+  willing_to_relocate: false
+  preferred_locations:
+  - Remote
+  - New York, NY
+  - Jersey City, NJ
+  - Newark, NJ
+  earliest_start_date: '2026-01-05'
+  notice_period_weeks: 2
+compensation:
+  target_base: null
+  acceptable_range:
+  - 120000
+  - 160000
+  currency: USD
+  disclosure_policy: state_range_when_required_else_defer
+  deferral_text: Open, and calibrating to the role and total compensation.
+experience_years:
+  python:
+    from_role:
+    - contract-evaluation
+    - tech-mahindra
+    - walmart
+  sql:
+    from_role:
+    - contract-evaluation
+    - tech-mahindra
+    - walmart
+  machine_learning:
+    from_role:
+    - contract-evaluation
+    - tech-mahindra
+    - walmart
+  pandas:
+    from_role:
+    - contract-evaluation
+    - tech-mahindra
+    - montclair
+  numpy:
+    from_role:
+    - contract-evaluation
+    - tech-mahindra
+    - montclair
+  scikit_learn:
+    from_role:
+    - contract-evaluation
+    - montclair
+  pytorch:
+    from_role: contract-evaluation
+  llm:
+    from_role: contract-evaluation
+  model_evaluation:
+    from_role: contract-evaluation
+  agent_evaluation:
+    from_role: contract-evaluation
+  rlhf:
+    from_role: contract-evaluation
+  fine_tuning:
+    from_role: contract-evaluation
+  prompt_engineering:
+    from_role: contract-evaluation
+  red_teaming:
+    from_role: contract-evaluation
+  testing:
+    from_role: contract-evaluation
+  git:
+    from_role:
+    - contract-evaluation
+    - tech-mahindra
+    - walmart
+  spark:
+    from_role:
+    - tech-mahindra
+    - walmart
+  etl:
+    from_role:
+    - tech-mahindra
+    - walmart
+    - montclair
+  airflow:
+    from_role: tech-mahindra
+  forecasting:
+    from_role:
+    - tech-mahindra
+    - walmart
+  statsmodels:
+    from_role:
+    - tech-mahindra
+    - montclair
+  power_bi:
+    from_role:
+    - tech-mahindra
+    - montclair
+    - walmart
+  tableau:
+    from_role:
+    - tech-mahindra
+    - montclair
+  visualization:
+    from_role:
+    - tech-mahindra
+    - montclair
+    - walmart
+  postgres:
+    from_role: tech-mahindra
+  mysql:
+    from_role: tech-mahindra
+  gcp:
+    from_role: tech-mahindra
+  data_modeling:
+    from_role: tech-mahindra
+  experimentation:
+    from_role:
+    - tech-mahindra
+    - walmart
+  nlp:
+    from_role:
+    - contract-evaluation
+    - montclair
+  mlops:
+    from_role: walmart
+  mlflow:
+    from_role: walmart
+  databricks:
+    from_role: walmart
+  delta_lake:
+    from_role: walmart
+  docker:
+    from_role:
+    - contract-evaluation
+    - walmart
+  kubernetes:
+    from_role: walmart
+  terraform:
+    from_role: walmart
+  azure:
+    from_role: walmart
+  ci_cd:
+    from_role: walmart
+  model_serving:
+    from_role: walmart
+  model_monitoring:
+    from_role: walmart
+  fastapi:
+    from_role: walmart
+  feature_engineering:
+    from_role: walmart
+  data_quality:
+    from_role:
+    - tech-mahindra
+    - walmart
+  kafka:
+    from_role: walmart
+education:
+  highest_degree: MS
+  field: Data Science
+  institution: State University
+  graduation_date: 2026-05
+eeo:
+  gender: prefer_not_to_answer
+  race_ethnicity: prefer_not_to_answer
+  veteran_status: prefer_not_to_answer
+  disability_status: prefer_not_to_answer
+referral_source: Company website

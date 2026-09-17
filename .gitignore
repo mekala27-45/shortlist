@@ -8,6 +8,19 @@ token.json
 config/eeo_override.yaml
 secrets/
 
+# You. These four are the only files in this repository that are about a
+# person rather than about the system, and they hold a home address, a phone
+# number, an email, a salary range and a whole resume. Each ships as a
+# .example.yaml: copy it, fill it in, and what you write stays on your machine.
+#
+# Ignored rather than committed with placeholders, because a placeholder that
+# someone fills in is a file that is already tracked, and the first commit after
+# that publishes it.
+config/candidate.yaml
+config/profile.yaml
+config/master_resume.yaml
+config/approved_answers.yaml
+
 # Python
 __pycache__/
 *.py[cod]

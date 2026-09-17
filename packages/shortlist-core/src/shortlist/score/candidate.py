@@ -13,6 +13,8 @@ from pathlib import Path
 
 import yaml
 
+from shortlist.config_files import read_private_config
+
 
 @dataclass(frozen=True, slots=True)
 class CandidateProfile:
@@ -32,7 +34,7 @@ class CandidateProfile:
 
     @classmethod
     def from_file(cls, path: Path) -> CandidateProfile:
-        data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        data = yaml.safe_load(read_private_config(path)) or {}
         skills = data.get("skills") or {}
         experience = data.get("experience") or {}
         location = data.get("location") or {}

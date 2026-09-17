@@ -49,6 +49,10 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+asyncpg://shortlist:shortlist@localhost:5432/shortlist"
 
     # --- Outbound identity ------------------------------------------------
+    # Sent to job APIs in the User-Agent, which is the polite thing to do and
+    # the reason it must not have a real default: a default address means every
+    # person who clones this repository introduces themselves to every job board
+    # as whoever wrote it. Set SHORTLIST_CONTACT_EMAIL in .env.
     contact_email: str = "you@example.com"
     user_agent_product: str = "shortlist"
     user_agent_url: str = "https://github.com/mekala27-45/shortlist"

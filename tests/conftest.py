@@ -92,7 +92,7 @@ def settings(tmp_path: Path) -> Settings:
         config_dir=CONFIG_DIR,
         artifact_dir=tmp_path / "artifacts",
         embedding_cache_dir=tmp_path / "embeddings",
-        contact_email="you@example.com",
+        contact_email="tests@example.com",
         env="ci",
         log_level="WARNING",
     )

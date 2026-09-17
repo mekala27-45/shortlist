@@ -1,0 +1,73 @@
+# The answers you have written and approved, for the questions every form asks.
+#
+# An example, not his. Copy it to config/approved_answers.yaml and write your
+# own. That file is gitignored, so your answers stay on your machine.
+#
+# Everything here ships unapproved and unanswered on purpose. An entry that is
+# not approved is never put in a form; it appears on the dashboard as an open
+# question until you write it. Nothing in this system invents an answer about
+# you.
+#
+# Demographic and salary questions never match an entry here. They are answered
+# from config/profile.yaml, where every EEO field is locked to a refusal, and the
+# only way to answer one on purpose is config/eeo_override.yaml, which is
+# gitignored and never committed.
+version: 1
+answers:
+- id: why_this_company
+  approved: false
+  answer: null
+  question_shapes:
+  - Why do you want to work here?
+  - Why are you interested in this company?
+  - What interests you about us?
+  - Why do you want to join our team?
+  note: Write your own. Until it is approved, this stays an open question.
+- id: why_this_role
+  approved: false
+  answer: null
+  question_shapes:
+  - What interests you about this role?
+  - Why are you interested in this position?
+  - What attracted you to this opportunity?
+  note: Write your own. Until it is approved, this stays an open question.
+- id: challenging_project
+  approved: false
+  answer: null
+  question_shapes:
+  - Describe a challenging project you worked on
+  - Tell us about a difficult technical problem you solved
+  - Describe a project you are proud of
+  note: Write your own. Until it is approved, this stays an open question.
+- id: strengths
+  approved: false
+  answer: null
+  question_shapes:
+  - What are your greatest strengths?
+  - What do you bring to this role?
+  - Why are you a good fit for this role?
+  note: Write your own. Until it is approved, this stays an open question.
+- id: ml_platform_experience
+  approved: false
+  answer: null
+  question_shapes:
+  - Describe your experience with MLOps
+  - Tell us about your experience building ML platforms
+  - What is your experience with model deployment?
+  note: Write your own. Until it is approved, this stays an open question.
+- id: evaluation_experience
+  approved: false
+  answer: null
+  question_shapes:
+  - Describe your experience evaluating language models
+  - What experience do you have with LLM evaluation?
+  - Tell us about your experience with model evaluation or red teaming
+  note: Write your own. Until it is approved, this stays an open question.
+- id: anything_else
+  approved: false
+  answer: null
+  question_shapes:
+  - Is there anything else you would like us to know?
+  - Additional information
+  - Anything else we should know about you?
+  note: Write your own. Until it is approved, this stays an open question.

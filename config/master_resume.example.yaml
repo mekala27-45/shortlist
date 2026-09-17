@@ -1,0 +1,565 @@
+# Every sentence the tailoring engine is allowed to use, and nothing else.
+#
+# An example, not a person. Copy it to config/master_resume.yaml and write your
+# own. That file is gitignored, so it stays on your machine.
+#
+# This file is the whole no-invention guarantee. The engine selects, orders and
+# formats bullets from here; it writes none of its own, and four checks prove it:
+# a provenance record per line, a character-for-character diff of the finished
+# PDF against that record, an independent check of the PDF against this file,
+# and a CI import walk proving the tailoring packages cannot reach a model.
+#
+# So a claim that is not in this file cannot appear on a resume this tool makes.
+version: 1
+identity:
+  name: Jordan Avery Reyes
+  signature: Jordan Reyes
+  title: Machine Learning Engineer
+  subtitle: Production ML platforms and evaluation
+  location: Jersey City, NJ
+  email: jordan.reyes@example.com
+  phone: (555) 010-4477
+  linkedin: linkedin.com/in/example
+  github: github.com/example
+  portfolio: example.github.io
+summary_variants:
+- id: platform
+  default: true
+  tags:
+  - mlops
+  - platform
+  - pipelines
+  text: 'Machine learning engineer who builds the platform the models run on: feature pipelines,
+    a model registry, containerized inference and the release path between them.'
+- id: evaluation
+  default: false
+  tags:
+  - evaluation
+  - llm
+  - benchmarks
+  text: 'Machine learning engineer working on model evaluation: benchmark design, rubric scoring
+    and the measurement that decides whether a change shipped an improvement or a regression.'
+- id: analytics
+  default: false
+  tags:
+  - analytics
+  - sql
+  - reporting
+  text: Data engineer turning warehouse tables into models and dashboards that a business actually
+    runs on, with the tests that keep them honest.
+experience:
+- id: northwind
+  company: Northwind Retail
+  role: Machine Learning Engineer
+  location: Remote
+  start: 2024-11
+  end: present
+  min_bullets: 3
+  max_bullets: 5
+  locked_bullets:
+  - nw-platform
+  bullets:
+  - id: nw-platform
+    priority: 1
+    tags:
+    - mlops
+    - platform
+    - databricks
+    text: Built and operate the ML platform behind pricing, on Spark and a model registry, with
+      infrastructure in Terraform.
+  - id: nw-promo
+    priority: 2
+    tags:
+    - ml
+    - impact
+    - production
+    text: Shipped a model that selects which products go on promotion and pushes its picks straight
+      into the merchandising service.
+  - id: nw-mlops
+    priority: 3
+    tags:
+    - mlops
+    - ci_cd
+    - docker
+    text: 'Standardized releases across every model: containerized inference, one lineage store,
+      blue-green deploys and an A/B harness.'
+  - id: nw-ingest
+    priority: 4
+    tags:
+    - etl
+    - spark
+    - data_quality
+    text: Automated ingestion and validation across platform datasets, and wrote the connector
+      library the team builds on.
+  - id: nw-scaffold
+    priority: 5
+    tags:
+    - tooling
+    - developer_experience
+    text: Built project templates and job scaffolds that cut standing up a new experiment from
+      days to under an hour.
+- id: contract-evaluation
+  company: Various (contract)
+  role: Model Evaluation Specialist
+  location: Remote
+  start: 2022-11
+  end: present
+  min_bullets: 2
+  max_bullets: 4
+  locked_bullets: []
+  bullets:
+  - id: ce-tasks
+    priority: 1
+    tags:
+    - evaluation
+    - benchmarks
+    - llm
+    text: Authored benchmark tasks with reference solutions and hidden tests for coding agent
+      evaluation.
+  - id: ce-trajectory
+    priority: 2
+    tags:
+    - evaluation
+    - agents
+    - rubrics
+    text: Scored long-horizon agent trajectories for tool-use correctness and recovery after a
+      failed step.
+  - id: ce-redteam
+    priority: 3
+    tags:
+    - red_teaming
+    - prompt_engineering
+    text: Wrote adversarial prompts designed to find the edge of a model's competence rather than
+      to trick it.
+  - id: ce-rubric
+    priority: 4
+    tags:
+    - evaluation
+    - quality
+    text: Reviewed other annotators' work against a rubric and fed the disagreements back into
+      the rubric.
+- id: harbour
+  company: Harbour Systems
+  role: Software Engineer
+  location: Hyderabad, India
+  start: 2021-07
+  end: 2024-07
+  min_bullets: 2
+  max_bullets: 4
+  locked_bullets: []
+  bullets:
+  - id: hs-etl
+    priority: 1
+    tags:
+    - etl
+    - spark
+    - airflow
+    text: Built batch pipelines in PySpark orchestrated with Airflow, serving reporting for enterprise
+      clients.
+  - id: hs-sql
+    priority: 2
+    tags:
+    - sql
+    - data_modeling
+    text: Modelled the warehouse tables the reporting layer reads, and the tests that fail the
+      build when one drifts.
+  - id: hs-bi
+    priority: 3
+    tags:
+    - visualization
+    - power_bi
+    text: Delivered dashboards that replaced a weekly spreadsheet nobody trusted.
+  - id: hs-oncall
+    priority: 4
+    tags:
+    - reliability
+    - testing
+    text: Carried the pager for the pipelines and cut repeat incidents by fixing causes rather
+      than reruns.
+- id: proj-example
+  kind: project
+  company: Personal project
+  role: Evaluation harness for coding agents
+  location: ''
+  start: 2026-09
+  end: 2026-09
+  link: github.com/example/trajectory
+  min_bullets: 1
+  max_bullets: 3
+  locked_bullets: []
+  bullets:
+  - id: pe-metrics
+    priority: 1
+    tags:
+    - evaluation
+    - agents
+    - python
+    text: 'Scores how an agent reached an answer, not only whether it did: ten metrics per run,
+      computed from the stored record.'
+  - id: pe-gate
+    priority: 2
+    tags:
+    - testing
+    - ci_cd
+    text: A CI gate re-derives every published figure from the run records and fails the build
+      when the README disagrees.
+  - id: pe-finding
+    priority: 3
+    tags:
+    - evaluation
+    - analysis
+    text: Found that pass rate could not separate three of five agents while trajectory metrics
+      separated them immediately.
+skills:
+- name: Languages
+  items:
+  - name: Python
+    tags:
+    - python
+  - name: SQL
+    tags:
+    - sql
+  - name: TypeScript/JavaScript
+    tags:
+    - typescript
+    - javascript
+  - name: Go
+    tags:
+    - go
+  - name: Bash
+    tags:
+    - bash
+  - name: R
+    tags:
+    - r_lang
+- name: ML and Deep Learning
+  items:
+  - name: PyTorch
+    tags:
+    - pytorch
+    - deep_learning
+  - name: TensorFlow
+    tags:
+    - tensorflow
+    - deep_learning
+  - name: scikit-learn
+    tags:
+    - scikit_learn
+  - name: XGBoost
+    tags:
+    - xgboost
+  - name: LightGBM
+    tags:
+    - lightgbm
+  - name: Hugging Face Transformers
+    tags:
+    - huggingface
+    - llm
+    - nlp
+  - name: Pandas
+    tags:
+    - pandas
+  - name: NumPy
+    tags:
+    - numpy
+  - name: SciPy
+    tags:
+    - scipy
+  - name: statsmodels
+    tags:
+    - statsmodels
+  - name: feature engineering
+    tags:
+    - feature_engineering
+  - name: demand elasticity modeling
+    tags:
+    - pricing
+    - forecasting
+  - name: time-series forecasting (ARIMA, Prophet)
+    tags:
+    - forecasting
+  - name: NLP
+    tags:
+    - nlp
+  - name: embeddings and vector search
+    tags:
+    - embeddings
+    - search
+    - rag
+- name: MLOps and Deployment
+  items:
+  - name: MLflow (model registry, lineage)
+    tags:
+    - mlflow
+    - mlops
+  - name: Weights & Biases
+    tags:
+    - weights_and_biases
+    - mlops
+  - name: Databricks
+    tags:
+    - databricks
+  - name: Databricks Feature Store
+    tags:
+    - databricks
+    - feature_engineering
+    - mlops
+  - name: Docker
+    tags:
+    - docker
+  - name: Kubernetes
+    tags:
+    - kubernetes
+  - name: Terraform
+    tags:
+    - terraform
+    - infra
+  - name: FastAPI model serving
+    tags:
+    - fastapi
+    - model_serving
+  - name: blue-green deployment
+    tags:
+    - ci_cd
+    - mlops
+    - reliability
+  - name: model monitoring and drift detection
+    tags:
+    - model_monitoring
+    - mlops
+    - reliability
+- name: CI/CD and Engineering Practice
+  items:
+  - name: Azure Pipelines
+    tags:
+    - ci_cd
+    - azure
+  - name: GitHub Actions
+    tags:
+    - ci_cd
+    - git
+  - name: Git
+    tags:
+    - git
+  - name: pytest
+    tags:
+    - testing
+    - python
+  - name: automated A/B testing harnesses
+    tags:
+    - experimentation
+    - testing
+  - name: Databricks job orchestration
+    tags:
+    - databricks
+    - mlops
+  - name: cookiecutter templating
+    tags:
+    - platform
+    - python
+- name: Data Engineering
+  items:
+  - name: Delta Lake
+    tags:
+    - delta_lake
+  - name: Apache Spark
+    tags:
+    - spark
+  - name: PySpark
+    tags:
+    - spark
+    - python
+  - name: Apache Airflow
+    tags:
+    - airflow
+  - name: Kafka
+    tags:
+    - kafka
+  - name: Azure Event Hubs
+    tags:
+    - kafka
+    - azure
+  - name: dbt
+    tags:
+    - dbt
+  - name: ETL/ELT
+    tags:
+    - etl
+  - name: data validation and enrichment
+    tags:
+    - data_quality
+  - name: connector library design
+    tags:
+    - platform
+    - data_modeling
+  - name: distributed training on Spark
+    tags:
+    - spark
+    - deep_learning
+    - scale
+- name: Cloud and Databases
+  items:
+  - name: Azure (Databricks, Data Lake, Pipelines, Event Hubs)
+    tags:
+    - azure
+  - name: AWS (S3, Redshift, Lambda)
+    tags:
+    - aws
+  - name: GCP (BigQuery, Dataflow, Pub/Sub)
+    tags:
+    - gcp
+  - name: PostgreSQL
+    tags:
+    - postgres
+  - name: MySQL
+    tags:
+    - mysql
+  - name: Snowflake
+    tags:
+    - snowflake
+  - name: MongoDB
+    tags:
+    - mongodb
+  - name: Redis
+    tags:
+    - redis
+  - name: FAISS
+    tags:
+    - embeddings
+    - search
+  - name: pgvector
+    tags:
+    - embeddings
+    - postgres
+    - rag
+- name: LLM Evaluation
+  items:
+  - name: RLHF
+    tags:
+    - rlhf
+  - name: DPO
+    tags:
+    - rlhf
+    - fine_tuning
+  - name: SFT
+    tags:
+    - fine_tuning
+  - name: agentic trajectory evaluation
+    tags:
+    - agent_evaluation
+    - agent_eval
+  - name: tool-use grading
+    tags:
+    - agent_evaluation
+    - agent_eval
+  - name: rubric design
+    tags:
+    - model_evaluation
+    - llm_eval
+  - name: adversarial prompting
+    tags:
+    - red_teaming
+    - prompt_engineering
+  - name: red-teaming
+    tags:
+    - red_teaming
+  - name: LLM-as-a-judge
+    tags:
+    - model_evaluation
+    - llm_eval
+    - llm
+  - name: inter-annotator agreement
+    tags:
+    - model_evaluation
+    - benchmarks
+- name: Analytics and BI
+  items:
+  - name: Power BI
+    tags:
+    - power_bi
+  - name: Tableau
+    tags:
+    - tableau
+  - name: Matplotlib
+    tags:
+    - visualization
+    - python
+  - name: Seaborn
+    tags:
+    - visualization
+    - python
+  - name: Plotly
+    tags:
+    - visualization
+  - name: A/B testing
+    tags:
+    - experimentation
+  - name: cohort and funnel analysis
+    tags:
+    - experimentation
+    - visualization
+  - name: hypothesis testing
+    tags:
+    - experimentation
+    - statsmodels
+education:
+- degree: MS, Data Science
+  institution: State University
+  location: Newark, NJ
+  date: 2026-05
+- degree: BTech, Computer Science
+  institution: Example Institute of Technology
+  location: India
+  date: 2021-05
+letter_blocks:
+- id: open-standard
+  slot: opening
+  tags: []
+  text: I am writing to apply for the {role} position at {company}.
+- id: why-stack-overlap
+  slot: why_company
+  tags: []
+  text: The posting names {shared_skills}, which is the stack I work in daily.
+- id: why-domain
+  slot: why_company
+  tags:
+  - pricing
+  - forecasting
+  - recsys
+  - retail
+  - supply_chain
+  text: Pricing and demand work is what I do now, so the problem space in this role is familiar
+    ground rather than a pivot.
+- id: why-platform
+  slot: why_company
+  tags:
+  - mlops
+  - platform
+  - infra
+  - ci_cd
+  - model_serving
+  - model_monitoring
+  text: 'The part of this work I care most about is the platform underneath the models: the release
+    path, the lineage, the monitoring, and the time it takes a colleague to get an experiment
+    running.'
+- id: why-evaluation
+  slot: why_company
+  tags:
+  - llm_eval
+  - agent_eval
+  - model_evaluation
+  - agent_evaluation
+  - rlhf
+  - benchmarks
+  - red_teaming
+  text: Evaluation is where I spend my contract work, and I have seen how much of a model's real
+    behaviour only shows up when the benchmark is built to be adversarial.
+- id: close-standard
+  slot: closing
+  tags: []
+  text: I would welcome the chance to talk about how this work is set up on your team and where
+    I could contribute first.
+- id: signoff-standard
+  slot: signoff
+  tags: []
+  text: Thank you for your time and consideration.

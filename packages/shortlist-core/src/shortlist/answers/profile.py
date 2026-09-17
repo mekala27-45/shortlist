@@ -31,6 +31,7 @@ from typing import Annotated, Any, Literal, Self
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from shortlist.config_files import read_private_config
 from shortlist.logging_setup import get_logger
 from shortlist.tailor.master import MasterResume
 
@@ -350,7 +351,7 @@ def load_eeo_overrides(path: Path) -> dict[str, str]:
 
 
 def load_profile(path: Path) -> Profile:
-    raw: Any = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    raw: Any = yaml.safe_load(read_private_config(path)) or {}
     if not isinstance(raw, dict):
         msg = f"{path} does not contain a YAML mapping"
         raise ValueError(msg)

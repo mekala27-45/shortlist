@@ -198,14 +198,32 @@ cd web && npm install
 SHORTLIST_API_URL=http://127.0.0.1:8000 npm run dev
 ```
 
+### The four files that are about you
+
+Four config files hold a person rather than a system: a home address, a phone
+number, an email, a salary range and a whole resume. They are gitignored, and
+each ships as an example. Copy them before the first run:
+
+```bash
+cp config/candidate.example.yaml       config/candidate.yaml
+cp config/profile.example.yaml         config/profile.yaml
+cp config/master_resume.example.yaml   config/master_resume.yaml
+cp config/approved_answers.example.yaml config/approved_answers.yaml
+```
+
+Then edit those four. What you write stays on your machine and cannot reach a
+commit. They are ignored rather than committed with placeholders because a
+placeholder someone fills in is a tracked file, and the next commit publishes it.
+
+`uv run shortlist check-profile` lists what is still missing.
+
 Two setup jobs are worth doing properly before the first real batch.
 
 [docs/setting-up-alerts.md](docs/setting-up-alerts.md) is the half hour that
 turns on coverage for the sites this system does not fetch.
 
 `config/profile.yaml` and `config/approved_answers.yaml` are the hour that makes
-reviewing a prepared application take ten seconds instead of five minutes.
-`uv run shortlist check-profile` lists exactly what is still missing; see
+reviewing a prepared application take ten seconds instead of five minutes. See
 [docs/answer-sheet.md](docs/answer-sheet.md).
 
 ### Configuration
@@ -218,15 +236,15 @@ four layers into an adapter on a 3am cron run.
 | File | What it holds |
 |---|---|
 | `.env` | secrets and connection strings, gitignored |
-| `config/candidate.yaml` | the model of your experience the score compares against |
+| `config/candidate.yaml` | the model of your experience the score compares against. Gitignored; copy `candidate.example.yaml` |
 | `config/skills.yaml` | the controlled skill vocabulary |
 | `config/filters.yaml` | the hard filters |
 | `config/scoring.yaml` | weights, bands, the role taxonomy scores |
 | `config/companies.yaml` | seed companies for the watchlist |
 | `config/agencies.yaml` | staffing firms, for repost detection |
-| `config/master_resume.yaml` | every sentence a generated resume may contain |
-| `config/profile.yaml` | every answer a form keeps asking for |
-| `config/approved_answers.yaml` | your text for the open questions, reused verbatim |
+| `config/master_resume.yaml` | every sentence a generated resume may contain. Gitignored; copy `master_resume.example.yaml` |
+| `config/profile.yaml` | every answer a form keeps asking for. Gitignored; copy `profile.example.yaml` |
+| `config/approved_answers.yaml` | your text for the open questions, reused verbatim. Gitignored; copy `approved_answers.example.yaml` |
 | `config/eeo_override.yaml` | gitignored, absent by default, and the only way a demographic question gets answered |
 | `config/ats_maps/*.yaml` | selectors per ATS vendor, edited when a vendor ships a redesign |
 

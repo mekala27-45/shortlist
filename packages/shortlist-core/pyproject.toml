@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "Ingest, normalize, dedupe, extract and score job postings."
 requires-python = ">=3.12"
 license = { text = "Apache-2.0" }
-authors = [{ name = "Ajay Mekala", email = "you@example.com" }]
+authors = [{ name = "Ajay Mekala", email = "mekala27-45@users.noreply.github.com" }]
 dependencies = [
     "pydantic>=2.9",
     "pydantic-settings>=2.6",
