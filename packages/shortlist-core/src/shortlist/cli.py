@@ -377,13 +377,27 @@ def resolve_ats(
         typer.Option(help="Serve recorded fixtures from this directory instead of the network"),
     ] = None,
     include_yc: Annotated[
-        bool, typer.Option(help="Also resolve the Y Combinator company list")
-    ] = False,
+        bool,
+        typer.Option(
+            help=(
+                "Resolve the Y Combinator company list too: AI, ML, data and infrastructure "
+                "startups with five or more people, each turned into its own ATS board. On by "
+                "default because a job search that skips startups skips most of the market "
+                "that hires at four years. --no-include-yc for the watchlist alone."
+            )
+        ),
+    ] = True,
     force: Annotated[
         bool, typer.Option(help="Ignore the cache and re-probe every company")
     ] = False,
 ) -> None:
-    """Probe ATS endpoints for every watchlist company and cache the result."""
+    """Probe ATS endpoints for every watchlist company and cache the result.
+
+    The first run with the Y Combinator list takes a while, because several
+    hundred companies are each probed against up to twelve endpoints at the
+    per domain rate limit. Results are cached, so the second run is fast and
+    only new companies are probed.
+    """
     settings = _boot()
 
     async def run() -> None:

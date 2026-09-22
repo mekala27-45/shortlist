@@ -28,7 +28,7 @@ from shortlist.schema.enums import ApplicationStatus, ScoreBand
 from shortlist.settings import Settings
 from shortlist.tailor.pdf import find_soffice
 from shortlist.testing import ReplayTransport
-from tests.conftest import requires_db
+from tests.conftest import private_config, requires_db
 from tests.test_pipeline import _prepare as seed_watchlist_and_boards
 from tests.test_pipeline import _run as run_ingestion
 
@@ -269,7 +269,7 @@ async def test_every_prepared_application_carries_its_open_questions(
     """
     from shortlist.answers.library import load_library
 
-    library = load_library(Path(settings.config_dir) / "approved_answers.yaml")
+    library = load_library(private_config("approved_answers"))
     expected = {entry.id for entry in library.unanswered}
 
     await _ingest(session, settings, lenient_transport, fixture_dir)

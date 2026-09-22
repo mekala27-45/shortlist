@@ -228,6 +228,10 @@ class Selection:
     matched_tags: tuple[str, ...] = ()
     unmatched_posting_tags: tuple[str, ...] = ()
     considered_variants: tuple[VariantChoice, ...] = field(default=())
+    # Projects the master file holds that this resume does not show, with the
+    # reason, so the tailoring diff can say which and why rather than leaving
+    # a reader to notice one is missing.
+    omitted_projects: tuple[tuple[str, str], ...] = ()
 
     @property
     def section_count(self) -> int:
@@ -495,8 +499,18 @@ def select(
         roles.append(selection)
         trimmable.extend(role_trimmable)
 
+    kept_roles, omitted = _choose_projects(tuple(roles), master.max_projects)
+    shown = {role.role_id for role in kept_roles}
+    trimmable = [b for b in trimmable if b.role_id in shown]
+
     result = _assemble(
-        summary, tuple(roles), skills, budget=budget, signal=signal, considered=considered
+        summary,
+        kept_roles,
+        skills,
+        budget=budget,
+        signal=signal,
+        considered=considered,
+        omitted=omitted,
     )
 
     # Trim the weakest unlocked bullet until the estimate fits. Weakest first,
@@ -509,9 +523,52 @@ def select(
         if trimmed is None:
             continue
         result = _assemble(
-            summary, trimmed, skills, budget=budget, signal=signal, considered=considered
+            summary,
+            trimmed,
+            skills,
+            budget=budget,
+            signal=signal,
+            considered=considered,
+            omitted=omitted,
         )
     return result
+
+
+def _choose_projects(
+    roles: tuple[RoleSelection, ...], max_projects: int
+) -> tuple[tuple[RoleSelection, ...], tuple[tuple[str, str], ...]]:
+    """Keep every position, and the projects that best fit this posting.
+
+    A project's relevance is the sum of its kept bullets' match scores, which
+    is the same evidence the bullets were chosen on. Ties fall to file order,
+    so two projects the posting cares equally little about come out in the
+    order he wrote them rather than an order that changes between runs.
+
+    Positions are never dropped here. A job is a fact about the career and
+    leaving one out is the kind of editing a person does, not a tailoring
+    engine.
+    """
+    projects = [r for r in roles if r.kind == "project"]
+    if len(projects) <= max_projects:
+        return roles, ()
+
+    order = {r.role_id: i for i, r in enumerate(roles)}
+    relevance = {r.role_id: sum(b.match_score for b in r.kept) for r in projects}
+    ranked = sorted(projects, key=lambda r: (-relevance[r.role_id], order[r.role_id]))
+    chosen = {r.role_id for r in ranked[:max_projects]}
+
+    kept = tuple(r for r in roles if r.kind != "project" or r.role_id in chosen)
+    weakest_shown = min(relevance[r] for r in chosen) if chosen else 0.0
+    omitted = tuple(
+        (
+            r.role_id,
+            f"left off: matched this posting at {relevance[r.role_id]:.2f}, below the "
+            f"{weakest_shown:.2f} of the weakest project shown, with max_projects at "
+            f"{max_projects}",
+        )
+        for r in ranked[max_projects:]
+    )
+    return kept, omitted
 
 
 def _drop_bullet(
@@ -547,6 +604,7 @@ def _assemble(
     budget: float,
     signal: PostingSignal,
     considered: tuple[VariantChoice, ...],
+    omitted: tuple[tuple[str, str], ...] = (),
 ) -> Selection:
     matched: set[str] = set(summary.matched_tags)
     for role in roles:
@@ -563,6 +621,7 @@ def _assemble(
         matched_tags=tuple(sorted(matched)),
         unmatched_posting_tags=tuple(unmatched),
         considered_variants=considered,
+        omitted_projects=omitted,
     )
 
 

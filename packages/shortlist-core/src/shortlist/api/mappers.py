@@ -14,6 +14,7 @@ from shortlist.api.schemas import (
 )
 from shortlist.db.models import AdapterRunRow, IngestionRunRow, JobPostingRow, PostingSightingRow
 from shortlist.db.repository import row_to_posting
+from shortlist.score.recruiter import fold
 from shortlist.tracking.state import has_been_submitted
 
 
@@ -56,6 +57,7 @@ def to_summary(row: JobPostingRow, sightings: list[PostingSightingRow] | None = 
         is_agency_repost=posting.is_agency_repost,
         flags=[str(f.get("rule")) for f in (row.filter_flags or []) if f.get("rule")],
         extraction_method=row.extraction_method,
+        recruiter_score=(folded.as_dict() if (folded := fold(row.score)) else None),
     )
 
 

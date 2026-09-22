@@ -46,6 +46,7 @@ from shortlist.schema.raw import RawPosting
 from shortlist.schema.requirements import Requirements
 from shortlist.tailor.master import MasterResume, load_master_resume
 from shortlist.tailor.select import PostingSignal, select
+from tests.conftest import private_config
 
 CONFIG = Path("config")
 NOW = datetime(2026, 9, 14, 12, tzinfo=UTC)
@@ -54,12 +55,12 @@ TODAY = dt.date(2026, 9, 14)
 
 @pytest.fixture(scope="module")
 def master() -> MasterResume:
-    return load_master_resume(CONFIG / "master_resume.yaml")
+    return load_master_resume(private_config("master_resume"))
 
 
 @pytest.fixture(scope="module")
 def profile() -> Profile:
-    return load_profile(CONFIG / "profile.yaml")
+    return load_profile(private_config("profile"))
 
 
 @pytest.fixture(scope="module")
@@ -121,7 +122,7 @@ def test_every_demographic_question_is_declined(sheet: AnswerSheet, question: st
 
 
 def test_the_profile_file_cannot_answer_a_demographic_question(tmp_path: Path) -> None:
-    source = yaml.safe_load((CONFIG / "profile.yaml").read_text(encoding="utf-8"))
+    source = yaml.safe_load(private_config("profile").read_text(encoding="utf-8"))
     source["eeo"]["gender"] = "male"
     path = tmp_path / "profile.yaml"
     path.write_text(yaml.safe_dump(source), encoding="utf-8")
@@ -418,7 +419,7 @@ def test_every_library_entry_carries_the_question_it_answers() -> None:
     personal config file should assert the shape of it and nothing about the
     choices in it.
     """
-    library = load_library(CONFIG / "approved_answers.yaml")
+    library = load_library(private_config("approved_answers"))
     assert library.entries
     for entry in library.entries:
         assert entry.question_shapes, f"{entry.id} has no phrasing to match against"

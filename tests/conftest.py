@@ -31,6 +31,27 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 FIXTURE_DIR = REPO_ROOT / "tests" / "fixtures"
 CONFIG_DIR = REPO_ROOT / "config"
 
+
+def private_config(name: str) -> Path:
+    """The real config file when it exists, the shipped example when it does not.
+
+    Four config files are about a person and are gitignored, so a fresh clone,
+    and CI, has only the .example.yaml of each. On the author's machine the
+    tests run against his real files, which is the more useful check. On any
+    other machine they run against the examples, which is the only check
+    possible, and it is a real one: the examples carry the same variant ids and
+    the same schema, so every assertion about the engine holds on either.
+    """
+    real = CONFIG_DIR / f"{name}.yaml"
+    if real.exists():
+        return real
+    example = CONFIG_DIR / f"{name}.example.yaml"
+    if example.exists():
+        return example
+    msg = f"neither {real.name} nor {example.name} exists in {CONFIG_DIR}"
+    raise FileNotFoundError(msg)
+
+
 _CONTAINER: Any = None
 
 

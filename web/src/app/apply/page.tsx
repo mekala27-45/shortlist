@@ -22,7 +22,7 @@ import { PreparedPanel } from "@/components/prepared";
 import { BandChip, Card, Chip, ComponentBar, Empty, SectionTitle } from "@/components/primitives";
 import { ApiError, api } from "@/lib/api";
 import { relativeDays, roleLabel, salaryRange } from "@/lib/format";
-import type { JobDetail, PreparedDetail, TodayBatch } from "@/lib/types";
+import type { JobDetail, PreparedDetail, RecruiterScore, TodayBatch } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
@@ -155,6 +155,10 @@ export default async function ApplyPage({
 
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
           <div className="space-y-6">
+            {summary.recruiter_score ? (
+              <RecruiterView score={summary.recruiter_score} />
+            ) : null}
+
             {job && job.components.length > 0 ? (
               <section>
                 <SectionTitle aside={job.band_reason ? undefined : "no reason recorded"}>
@@ -297,5 +301,54 @@ function Field({ label, value }: { label: string; value: string }) {
       <dt className="label">{label}</dt>
       <dd className="num mt-0.5 text-xs text-ink">{value}</dd>
     </div>
+  );
+}
+
+/**
+ * The score as a recruiter reads it: four dimensions and the five keywords
+ * this posting wants that the resume does not carry.
+ *
+ * The six component bars below it are the evidence; this is the verdict, in
+ * the shape a hiring manager would write it in. Points against points
+ * available rather than a percentage, because "domain fit 12 of 15" says what
+ * it is and "domain fit 12%" says something false.
+ */
+function RecruiterView({ score }: { score: RecruiterScore }) {
+  return (
+    <section>
+      <SectionTitle aside={`${score.total.toFixed(0)} of 100`}>Recruiter match</SectionTitle>
+      <Card className="px-4 py-3">
+        <div className="divide-y divide-border">
+          {score.dimensions.map((dimension) => (
+            <ComponentBar
+              key={dimension.key}
+              name={dimension.label}
+              points={dimension.points}
+              weight={dimension.available}
+              detail={dimension.detail}
+            />
+          ))}
+        </div>
+        <div className="mt-3 border-t border-border pt-3">
+          <div className="label mb-1.5">
+            top missing keywords{" "}
+            <span className="text-ink-2">{score.missing_keywords.length}</span>
+          </div>
+          {score.missing_keywords.length === 0 ? (
+            <span className="num text-xs text-ink-3">
+              nothing this posting names is missing from the resume
+            </span>
+          ) : (
+            <div className="flex flex-wrap gap-1.5">
+              {score.missing_keywords.map((keyword) => (
+                <Chip key={keyword} tone="warn">
+                  {keyword.replace(/_/g, " ")}
+                </Chip>
+              ))}
+            </div>
+          )}
+        </div>
+      </Card>
+    </section>
   );
 }

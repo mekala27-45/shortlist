@@ -49,32 +49,32 @@ experience_years:
   python:
     from_role:
     - contract-evaluation
-    - tech-mahindra
-    - walmart
+    - harbour
+    - northwind
   sql:
     from_role:
     - contract-evaluation
-    - tech-mahindra
-    - walmart
+    - harbour
+    - northwind
   machine_learning:
     from_role:
     - contract-evaluation
-    - tech-mahindra
-    - walmart
+    - harbour
+    - northwind
   pandas:
     from_role:
     - contract-evaluation
-    - tech-mahindra
-    - montclair
+    - harbour
+    - internship
   numpy:
     from_role:
     - contract-evaluation
-    - tech-mahindra
-    - montclair
+    - harbour
+    - internship
   scikit_learn:
     from_role:
     - contract-evaluation
-    - montclair
+    - internship
   pytorch:
     from_role: contract-evaluation
   llm:
@@ -96,91 +96,91 @@ experience_years:
   git:
     from_role:
     - contract-evaluation
-    - tech-mahindra
-    - walmart
+    - harbour
+    - northwind
   spark:
     from_role:
-    - tech-mahindra
-    - walmart
+    - harbour
+    - northwind
   etl:
     from_role:
-    - tech-mahindra
-    - walmart
-    - montclair
+    - harbour
+    - northwind
+    - internship
   airflow:
-    from_role: tech-mahindra
+    from_role: harbour
   forecasting:
     from_role:
-    - tech-mahindra
-    - walmart
+    - harbour
+    - northwind
   statsmodels:
     from_role:
-    - tech-mahindra
-    - montclair
+    - harbour
+    - internship
   power_bi:
     from_role:
-    - tech-mahindra
-    - montclair
-    - walmart
+    - harbour
+    - internship
+    - northwind
   tableau:
     from_role:
-    - tech-mahindra
-    - montclair
+    - harbour
+    - internship
   visualization:
     from_role:
-    - tech-mahindra
-    - montclair
-    - walmart
+    - harbour
+    - internship
+    - northwind
   postgres:
-    from_role: tech-mahindra
+    from_role: harbour
   mysql:
-    from_role: tech-mahindra
+    from_role: harbour
   gcp:
-    from_role: tech-mahindra
+    from_role: harbour
   data_modeling:
-    from_role: tech-mahindra
+    from_role: harbour
   experimentation:
     from_role:
-    - tech-mahindra
-    - walmart
+    - harbour
+    - northwind
   nlp:
     from_role:
     - contract-evaluation
-    - montclair
+    - internship
   mlops:
-    from_role: walmart
+    from_role: northwind
   mlflow:
-    from_role: walmart
+    from_role: northwind
   databricks:
-    from_role: walmart
+    from_role: northwind
   delta_lake:
-    from_role: walmart
+    from_role: northwind
   docker:
     from_role:
     - contract-evaluation
-    - walmart
+    - northwind
   kubernetes:
-    from_role: walmart
+    from_role: northwind
   terraform:
-    from_role: walmart
+    from_role: northwind
   azure:
-    from_role: walmart
+    from_role: northwind
   ci_cd:
-    from_role: walmart
+    from_role: northwind
   model_serving:
-    from_role: walmart
+    from_role: northwind
   model_monitoring:
-    from_role: walmart
+    from_role: northwind
   fastapi:
-    from_role: walmart
+    from_role: northwind
   feature_engineering:
-    from_role: walmart
+    from_role: northwind
   data_quality:
     from_role:
-    - tech-mahindra
-    - walmart
+    - harbour
+    - northwind
   kafka:
-    from_role: walmart
+    from_role: northwind
 education:
   highest_degree: MS
   field: Data Science

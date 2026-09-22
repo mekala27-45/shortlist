@@ -49,6 +49,7 @@ from shortlist.schema.enums import SourceTier
 from shortlist.schema.raw import RawPosting
 from shortlist.settings import Settings
 from shortlist.tailor import pdf as pdf_module
+from shortlist.tailor.ats import scan_docx
 from shortlist.tailor.master import MasterResume, load_master_resume
 from shortlist.tailor.pdf import (
     convert_to_pdf,
@@ -65,9 +66,10 @@ from shortlist.tailor.select import PostingSignal, select
 from shortlist.tailor.sentences import normalize_line, sentence_key, split_sentences
 from shortlist.tailor.service import TailoringError, TailoringService, selection_text
 from shortlist.testing import ReplayTransport
+from tests.conftest import private_config
 
 CONFIG = Path("config")
-MASTER = CONFIG / "master_resume.yaml"
+MASTER = private_config("master_resume")
 GOLDEN = Path("tests/golden/scorer_golden_set.yaml")
 NOW = datetime(2026, 9, 14, 12, tzinfo=UTC)
 CORPUS_FLOOR = 50
@@ -349,11 +351,44 @@ def test_exactly_one_summary_variant_is_the_default(master: MasterResume) -> Non
 def test_a_locked_bullet_survives_a_posting_that_matches_nothing_in_it(
     master: MasterResume,
 ) -> None:
+    """Locked means locked within its role, and every position is always shown.
+
+    A project can be left off a resume that has no use for it, and its locked
+    bullet goes with it: locking a bullet pins it to its project, it does not
+    pin the project to the page. A position is never left off.
+    """
     selection = select(master, PostingSignal(domain_tags=frozenset({"robotics"})))
     kept = {b.bullet_id for b in selection.kept_bullets}
+    shown = {role.role_id for role in selection.roles}
+
     for role in master.experience:
-        for locked in role.locked_bullets:
-            assert locked in kept
+        if role.kind != "project":
+            assert role.id in shown, f"position {role.id} was left off"
+        if role.id in shown:
+            for locked in role.locked_bullets:
+                assert locked in kept, f"{locked} is locked in a shown role and was dropped"
+
+
+def test_only_the_most_relevant_projects_are_shown(master: MasterResume) -> None:
+    """Five projects in the file, three on any one resume, chosen by the posting."""
+    projects = [r for r in master.experience if r.kind == "project"]
+    if len(projects) <= master.max_projects:
+        pytest.skip("this master file holds no more projects than fit")
+
+    evaluation = select(master, PostingSignal(domain_tags=frozenset({"llm_eval", "agent_eval"})))
+    analytics = select(
+        master,
+        PostingSignal(required_skills=frozenset({"dbt", "sql", "data_modeling", "data_quality"})),
+    )
+    for selection in (evaluation, analytics):
+        assert len(selection.projects) == master.max_projects
+        assert len(selection.omitted_projects) == len(projects) - master.max_projects
+        for _role_id, reason in selection.omitted_projects:
+            assert "left off" in reason and "max_projects" in reason
+
+    # And the choice depends on the posting: two different postings, two
+    # different sets, or the selection is decoration.
+    assert {r.role_id for r in evaluation.projects} != {r.role_id for r in analytics.projects}
 
 
 def test_the_summary_variant_follows_the_posting(master: MasterResume) -> None:
@@ -510,6 +545,116 @@ def test_the_rendered_pdf_has_selectable_text_and_fits_two_pages(
     assert validation.characters > 2000, "an ATS cannot read a PDF with no text layer"
     assert validation.page_count <= 2
     assert validation.ok, validation.failure_report()
+
+
+# --- ATS structure ------------------------------------------------------------
+
+
+def test_the_rendered_docx_passes_the_ats_structural_scan(
+    master: MasterResume, tmp_path: Path
+) -> None:
+    """The renderer promises none of the constructs a parser trips on. Check it."""
+    selection = select(master, PostingSignal(domain_tags=frozenset({"mlops"})))
+    docx = tmp_path / "r.docx"
+    render_resume(selection, identity_lines_for(master), docx)
+
+    scan = scan_docx(docx)
+    assert scan.clean, [f"{i.kind}: {i.detail}" for i in scan.issues]
+    assert scan.fonts == ("Calibri",), scan.fonts
+    assert scan.paragraphs > 20
+
+
+def test_role_dates_use_a_hyphen_a_parser_can_split_on(master: MasterResume) -> None:
+    """ "November 2024 to Present" reads as one string to several parsers."""
+    for role in master.experience:
+        if role.kind == "project":
+            continue
+        line = role.date_range()
+        assert " - " in line, line
+        assert " to " not in line, line
+        assert "\u2013" not in line and "\u2014" not in line, line
+
+
+@pytest.mark.parametrize(
+    ("defect", "kind"),
+    [
+        ("table", "tables"),
+        ("image", "images"),
+        ("header", "header_content"),
+        ("footer", "footer_content"),
+        ("columns", "columns"),
+        ("bullet", "decorative_bullet"),
+        ("tab", "tab_alignment"),
+        ("to_dates", "date_range_wording"),
+        ("dash_dates", "date_range_dash"),
+        ("font", "mixed_fonts"),
+    ],
+)
+def test_the_ats_scan_catches_each_defect_when_it_is_planted(
+    master: MasterResume, tmp_path: Path, defect: str, kind: str
+) -> None:
+    """A gate needs a test that breaks something on purpose.
+
+    Asserting the clean document passes would pass while the scan checked for
+    nothing at all. Each case plants one construct a parser fails on and asserts
+    the scan names it, so every branch of the scan is known to fire.
+    """
+    from docx import Document
+    from docx.enum.section import WD_SECTION_START
+    from docx.oxml import OxmlElement
+    from docx.oxml.ns import qn
+    from docx.shared import Inches
+
+    selection = select(master, PostingSignal(domain_tags=frozenset({"mlops"})))
+    docx = tmp_path / "r.docx"
+    render_resume(selection, identity_lines_for(master), docx)
+    document = Document(str(docx))
+
+    if defect == "table":
+        document.add_table(rows=1, cols=2)
+    elif defect == "image":
+        # One white pixel, the smallest PNG that is still a PNG.
+        png = tmp_path / "dot.png"
+        png.write_bytes(
+            bytes.fromhex(
+                "89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c489"
+                "0000000d49444154789c6360f8cfc00000030001007bfa4b7e0000000049454e44ae426082"
+            )
+        )
+        document.add_picture(str(png), width=Inches(0.2))
+    elif defect == "header":
+        document.sections[0].header.paragraphs[0].text = "Ajay Mekala, (555) 010-4477"
+    elif defect == "footer":
+        document.sections[0].footer.paragraphs[0].text = "Page 1"
+    elif defect == "columns":
+        section = document.sections[0]
+        section.start_type = WD_SECTION_START.CONTINUOUS
+        cols = OxmlElement("w:cols")
+        cols.set(qn("w:num"), "2")
+        section._sectPr.append(cols)
+    elif defect == "bullet":
+        document.add_paragraph("\u27a2 Led the migration")
+    elif defect == "tab":
+        document.add_paragraph("Software Engineer\tJuly 2021")
+    elif defect == "to_dates":
+        document.add_paragraph("Software Engineer | Harbour | March 2023 to July 2024")
+    elif defect == "dash_dates":
+        document.add_paragraph("Software Engineer | Harbour | March 2023 \u2013 July 2024")
+    elif defect == "font":
+        run = document.add_paragraph().add_run("pasted from somewhere else")
+        run.font.name = "Arial"
+        rpr = run._r.get_or_add_rPr()
+        rpr.get_or_add_rFonts().set(qn("w:ascii"), "Arial")
+
+    planted = tmp_path / "planted.docx"
+    document.save(str(planted))
+
+    scan = scan_docx(planted)
+    assert not scan.clean
+    assert kind in {issue.kind for issue in scan.issues}, [i.kind for i in scan.issues]
+    # And the fix is a sentence, not a code.
+    fix = next(i.fix for i in scan.issues if i.kind == kind)
+    assert len(fix) > 30 and fix[0].isupper()
 
 
 @needs_libreoffice
@@ -813,7 +958,7 @@ def test_the_section_count_follows_the_projects(master: MasterResume) -> None:
 
 def test_a_file_of_projects_with_no_paid_work_is_rejected(tmp_path: Path) -> None:
     """Projects support the experience section. They do not replace it."""
-    source = yaml.safe_load((CONFIG / "master_resume.yaml").read_text(encoding="utf-8"))
+    source = yaml.safe_load(private_config("master_resume").read_text(encoding="utf-8"))
     # Relabel rather than delete, so the bullet count is untouched and the only
     # thing that changed is the presence of paid work. Deleting them drops the
     # file under the minimum bullet count and that validator fires first, which

@@ -28,23 +28,24 @@ summary_variants:
   tags:
   - mlops
   - platform
-  - pipelines
+  - etl
   text: 'Machine learning engineer who builds the platform the models run on: feature pipelines,
     a model registry, containerized inference and the release path between them.'
 - id: evaluation
   default: false
   tags:
-  - evaluation
-  - llm
+  - llm_eval
+  - agent_eval
+  - model_evaluation
   - benchmarks
   text: 'Machine learning engineer working on model evaluation: benchmark design, rubric scoring
     and the measurement that decides whether a change shipped an improvement or a regression.'
-- id: analytics
+- id: pricing
   default: false
   tags:
-  - analytics
-  - sql
-  - reporting
+  - pricing
+  - retail
+  - forecasting
   text: Data engineer turning warehouse tables into models and dashboards that a business actually
     runs on, with the tests that keep them honest.
 experience:
@@ -53,9 +54,9 @@ experience:
   role: Machine Learning Engineer
   location: Remote
   start: 2024-11
-  end: present
+  end: null
   min_bullets: 3
-  max_bullets: 5
+  max_bullets: 6
   locked_bullets:
   - nw-platform
   bullets:
@@ -70,9 +71,9 @@ experience:
   - id: nw-promo
     priority: 2
     tags:
-    - ml
-    - impact
-    - production
+    - mlops
+    - revenue
+    - model_serving
     text: Shipped a model that selects which products go on promotion and pushes its picks straight
       into the merchandising service.
   - id: nw-mlops
@@ -84,7 +85,7 @@ experience:
     text: 'Standardized releases across every model: containerized inference, one lineage store,
       blue-green deploys and an A/B harness.'
   - id: nw-ingest
-    priority: 4
+    priority: 3
     tags:
     - etl
     - spark
@@ -92,26 +93,41 @@ experience:
     text: Automated ingestion and validation across platform datasets, and wrote the connector
       library the team builds on.
   - id: nw-scaffold
-    priority: 5
+    priority: 3
     tags:
-    - tooling
-    - developer_experience
+    - platform
     text: Built project templates and job scaffolds that cut standing up a new experiment from
       days to under an hour.
+  - id: nw-monitor
+    priority: 2
+    tags:
+    - model_monitoring
+    - reliability
+    - mlops
+    text: Added drift monitoring with a cooldown gated retraining trigger, so a model that drifts
+      is retrained on evidence rather than on a calendar.
+  - id: nw-ab
+    priority: 3
+    tags:
+    - experimentation
+    - testing
+    - python
+    text: Built the A/B harness the team uses to compare a challenger against the incumbent on
+      live traffic before either is allowed to change.
 - id: contract-evaluation
   company: Various (contract)
   role: Model Evaluation Specialist
   location: Remote
   start: 2022-11
-  end: present
+  end: null
   min_bullets: 2
-  max_bullets: 4
+  max_bullets: 5
   locked_bullets: []
   bullets:
   - id: ce-tasks
     priority: 1
     tags:
-    - evaluation
+    - model_evaluation
     - benchmarks
     - llm
     text: Authored benchmark tasks with reference solutions and hidden tests for coding agent
@@ -119,9 +135,9 @@ experience:
   - id: ce-trajectory
     priority: 2
     tags:
-    - evaluation
-    - agents
-    - rubrics
+    - model_evaluation
+    - agent_eval
+    - llm_eval
     text: Scored long-horizon agent trajectories for tool-use correctness and recovery after a
       failed step.
   - id: ce-redteam
@@ -132,20 +148,37 @@ experience:
     text: Wrote adversarial prompts designed to find the edge of a model's competence rather than
       to trick it.
   - id: ce-rubric
-    priority: 4
+    priority: 3
     tags:
-    - evaluation
-    - quality
+    - model_evaluation
+    - data_quality
     text: Reviewed other annotators' work against a rubric and fed the disagreements back into
       the rubric.
+  - id: ce-terminal
+    priority: 2
+    tags:
+    - benchmarks
+    - docker
+    - testing
+    - agent_eval
+    text: Built containerized terminal environments with automated verification for agent benchmarks,
+      each with a hidden test the agent never sees.
+  - id: ce-safety
+    priority: 3
+    tags:
+    - red_teaming
+    - llm
+    - model_evaluation
+    text: Ran safety tier reviews on model outputs for policy violations and jailbreak attempts,
+      with a written rationale on every verdict.
 - id: harbour
   company: Harbour Systems
   role: Software Engineer
   location: Hyderabad, India
-  start: 2021-07
+  start: 2023-05
   end: 2024-07
   min_bullets: 2
-  max_bullets: 4
+  max_bullets: 5
   locked_bullets: []
   bullets:
   - id: hs-etl
@@ -170,17 +203,41 @@ experience:
     - power_bi
     text: Delivered dashboards that replaced a weekly spreadsheet nobody trusted.
   - id: hs-oncall
-    priority: 4
+    priority: 3
     tags:
     - reliability
     - testing
     text: Carried the pager for the pipelines and cut repeat incidents by fixing causes rather
       than reruns.
+  - id: hs-migration
+    priority: 2
+    tags:
+    - etl
+    - sql
+    - data_modeling
+    - scale
+    text: Migrated a nightly batch from a monolithic stored procedure to staged PySpark jobs,
+      cutting the run from four hours to forty minutes.
+  - id: hs-tests
+    priority: 3
+    tags:
+    - testing
+    - data_quality
+    - ci_cd
+    text: Introduced data tests on every landed table so a schema change upstream failed the build
+      instead of a report three days later.
+  - id: hs-mentor
+    priority: 3
+    tags:
+    - mentoring
+    - documentation
+    text: Wrote the onboarding runbook and mentored two graduate hires through their first production
+      changes.
 - id: proj-example
   kind: project
   company: Personal project
   role: Evaluation harness for coding agents
-  location: ''
+  location: Open source
   start: 2026-09
   end: 2026-09
   link: github.com/example/trajectory
@@ -191,8 +248,8 @@ experience:
   - id: pe-metrics
     priority: 1
     tags:
-    - evaluation
-    - agents
+    - model_evaluation
+    - agent_eval
     - python
     text: 'Scores how an agent reached an answer, not only whether it did: ten metrics per run,
       computed from the stored record.'
@@ -206,10 +263,90 @@ experience:
   - id: pe-finding
     priority: 3
     tags:
-    - evaluation
-    - analysis
+    - model_evaluation
+    - research
     text: Found that pass rate could not separate three of five agents while trajectory metrics
       separated them immediately.
+  - id: pe-replay
+    priority: 3
+    tags:
+    - visualization
+    - typescript
+    - documentation
+    text: Built a replay viewer that walks any recorded run step by step, so a failure mode hit
+      can be checked against the steps it names.
+- id: internship
+  company: Riverside Analytics
+  role: Data Analyst Intern
+  location: Newark, NJ
+  start: 2025-01
+  end: 2025-07
+  min_bullets: 1
+  max_bullets: 3
+  locked_bullets: []
+  bullets:
+  - id: in-dash
+    priority: 2
+    tags:
+    - power_bi
+    - visualization
+    - sql
+    text: Built the weekly operations dashboard the team still reads, replacing a spreadsheet
+      that three people maintained by hand.
+  - id: in-forecast
+    priority: 2
+    tags:
+    - forecasting
+    - statsmodels
+    - python
+    text: Fitted and backtested a demand forecast against a seasonal baseline and reported the
+      error on held out weeks rather than on the fit.
+  - id: in-quality
+    priority: 3
+    tags:
+    - data_quality
+    - sql
+    - documentation
+    text: Documented every source table's known defects and wrote the checks that catch them on
+      load.
+- id: proj-warehouse
+  kind: project
+  company: Personal project
+  role: Analytics warehouse with a browser side dashboard
+  location: Open source
+  link: github.com/example/warehouse
+  start: 2026-09
+  end: 2026-09
+  min_bullets: 1
+  max_bullets: 3
+  locked_bullets: []
+  bullets:
+  - id: pw-dbt
+    priority: 1
+    tags:
+    - dbt
+    - data_modeling
+    - sql
+    - testing
+    text: Modelled a dbt star schema with an incremental fact table and data tests on every model,
+      with quarantine rules that label defective rows rather than delete them.
+  - id: pw-metrics
+    priority: 2
+    tags:
+    - dbt
+    - data_quality
+    - documentation
+    text: Defined each metric once with two independent expressions and a reconcile step that
+      fails on any disagreement between them.
+  - id: pw-browser
+    priority: 2
+    tags:
+    - visualization
+    - typescript
+    - sql
+    - platform
+    text: Served the dashboard from a static host with the query engine running in the browser
+      over parquet by HTTP range request.
 skills:
 - name: Languages
   items:
@@ -563,3 +700,4 @@ letter_blocks:
   slot: signoff
   tags: []
   text: Thank you for your time and consideration.
+max_projects: 3

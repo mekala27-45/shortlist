@@ -63,6 +63,26 @@ export interface JobSummary {
   extraction_method: string | null;
   /** Decided by the Python state machine, never by a list kept in this file. */
   already_sent: boolean;
+  /**
+   * The same score folded into the four dimensions a recruiter reads it in,
+   * plus the top five missing keywords. Arithmetic on the components, so the
+   * two views cannot disagree about the total.
+   */
+  recruiter_score: RecruiterScore | null;
+}
+
+export interface RecruiterDimension {
+  key: string;
+  label: string;
+  points: number;
+  available: number;
+  detail: string;
+}
+
+export interface RecruiterScore {
+  total: number;
+  dimensions: RecruiterDimension[];
+  missing_keywords: string[];
 }
 
 export interface ScoreComponent {

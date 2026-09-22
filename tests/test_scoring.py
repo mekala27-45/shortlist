@@ -29,6 +29,7 @@ from shortlist.score.config import load_filter_config, load_scoring_config
 from shortlist.score.embeddings import Calibration, HashedLexicalEncoder, cosine
 from shortlist.score.filters import apply_filters
 from shortlist.score.scorer import ScoringInputs, score_posting
+from tests.conftest import private_config
 
 CONFIG = Path("config")
 GOLDEN = Path("tests/golden/scorer_golden_set.yaml")
@@ -51,7 +52,7 @@ def scoring_parts() -> dict[str, Any]:
         "vocabulary": vocabulary,
         "config": load_scoring_config(CONFIG / "scoring.yaml"),
         "filters": load_filter_config(CONFIG / "filters.yaml"),
-        "candidate": load_candidate(CONFIG / "candidate.yaml"),
+        "candidate": load_candidate(private_config("candidate")),
         "extractor": VocabularyExtractor(vocabulary),
         "encoder": HashedLexicalEncoder(384),
         "agencies": AgencyList.from_file(CONFIG / "agencies.yaml"),
@@ -560,3 +561,53 @@ def test_only_us_roles_survive(
     location_rules = {"work_outside_us", "onsite_outside_commute"}
     blocked = outcome.rejected_by is not None and outcome.rejected_by.rule in location_rules
     assert blocked is rejected
+
+
+# --- the recruiter fold -------------------------------------------------------
+
+
+def test_the_recruiter_fold_accounts_for_every_component_and_sums_to_the_total() -> None:
+    """Four dimensions, six components, one total, and nothing dropped."""
+    from shortlist.score.recruiter import DIMENSIONS, fold
+
+    components = [
+        {"name": "title_match", "weight": 25, "points": 25.0, "detail": "title maps"},
+        {"name": "skill_coverage", "weight": 30, "points": 24.0, "detail": "8 of 10"},
+        {"name": "semantic_fit", "weight": 20, "points": 15.5, "detail": "0.71"},
+        {"name": "seniority_fit", "weight": 10, "points": 10.0, "detail": "asks 3"},
+        {"name": "domain_bonus", "weight": 10, "points": 5.0, "detail": "pricing"},
+        {"name": "company_signal", "weight": 5, "points": 2.5, "detail": "watchlist"},
+    ]
+    score = {
+        "total": 82.0,
+        "components": components,
+        "missing_skills": ["kafka", "kubernetes", "dbt", "airflow", "terraform", "go", "rust"],
+    }
+    folded = fold(score)
+    assert folded is not None
+    assert folded.total == 82.0
+    assert sum(d.points for d in folded.dimensions) == 82.0
+    assert sum(d.available for d in folded.dimensions) == 100.0
+    assert [d.key for d in folded.dimensions] == [key for key, _, _ in DIMENSIONS]
+    by_key = {d.key: d for d in folded.dimensions}
+    assert by_key["technical_fit"].points == 39.5
+    assert by_key["technical_fit"].available == 50.0
+    assert by_key["keyword_alignment"].points == 25.0
+    assert folded.missing_keywords == ("kafka", "kubernetes", "dbt", "airflow", "terraform")
+
+
+def test_the_recruiter_fold_refuses_a_component_it_does_not_know() -> None:
+    """A new component that folds nowhere would silently vanish from the view."""
+    from shortlist.score.recruiter import fold
+
+    score = {"total": 5.0, "components": [{"name": "novelty", "weight": 5, "points": 5.0}]}
+    with pytest.raises(ValueError, match="not folded"):
+        fold(score)
+
+
+def test_an_unscored_posting_has_no_recruiter_view() -> None:
+    from shortlist.score.recruiter import fold
+
+    assert fold(None) is None
+    assert fold({}) is None
+    assert fold({"components": []}) is None

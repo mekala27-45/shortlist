@@ -87,6 +87,10 @@ class JobSummary(BaseModel):
     # the browser, so every list that offers a "mark sent" control agrees
     # with it and with every other list.
     already_sent: bool = False
+    # The same score folded into the four dimensions a recruiter reads it in,
+    # with the top five missing keywords. Arithmetic on the components above,
+    # so it cannot disagree with them.
+    recruiter_score: dict[str, Any] | None = None
 
 
 class RequirementsOut(BaseModel):

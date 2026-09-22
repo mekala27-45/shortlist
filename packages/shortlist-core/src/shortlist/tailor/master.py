@@ -220,8 +220,15 @@ class Role(BaseModel):
 
         Spelled month and full year, because an ATS parser reading 03/04 has to
         guess a locale and a human reading it has to guess too.
+
+        A plain hyphen between the two, not the word "to". Parsers look for a
+        date, a separator and a date, and the separators they know are a hyphen
+        and a dash; "November 2024 to Present" reads as one string to several of
+        them and the role loses its dates. A hyphen rather than an en dash because
+        the dash characters are banned from this document outright.
         """
-        return f"{_spell_month(self.start)} to {_spell_month(self.end) if self.end else 'Present'}"
+        end = _spell_month(self.end) if self.end else "Present"
+        return f"{_spell_month(self.start)} - {end}"
 
     def header_line(self) -> str:
         """The bold line above the bullets.
@@ -367,6 +374,11 @@ class MasterResume(BaseModel):
     skills: tuple[SkillGroup, ...] = Field(min_length=1)
     education: tuple[EducationEntry, ...] = Field(min_length=1)
     letter_blocks: tuple[LetterBlock, ...] = ()
+    # How many projects one resume shows. The file can hold more than fit, the
+    # same way it holds more bullets than fit, and the engine picks the ones
+    # most relevant to the posting. Positions are never subject to this: a job
+    # is a fact about the career, a project is a choice about the pitch.
+    max_projects: int = Field(default=3, ge=0)
 
     @model_validator(mode="after")
     def _check(self) -> Self:

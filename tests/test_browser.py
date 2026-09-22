@@ -46,6 +46,7 @@ from shortlist.schema.enums import AtsVendor, SourceTier
 from shortlist.schema.raw import RawPosting
 from shortlist.settings import Settings
 from shortlist.tailor.master import load_master_resume
+from tests.conftest import private_config
 
 CONFIG = Path("config")
 MAPS_DIR = CONFIG / "ats_maps"
@@ -270,8 +271,8 @@ def test_an_unrecognised_page_is_unknown_rather_than_a_guess(
 
 @pytest.fixture(scope="module")
 def answers() -> AnswerSheet:
-    master = load_master_resume(CONFIG / "master_resume.yaml")
-    profile = load_profile(CONFIG / "profile.yaml")
+    master = load_master_resume(private_config("master_resume"))
+    profile = load_profile(private_config("profile"))
     vocabulary = load_vocabulary(CONFIG / "skills.yaml")
     raw = RawPosting(
         adapter="test",
@@ -290,7 +291,7 @@ def answers() -> AnswerSheet:
 
 @pytest.fixture(scope="module")
 def library() -> AnswerLibrary:
-    return load_library(CONFIG / "approved_answers.yaml")
+    return load_library(private_config("approved_answers"))
 
 
 async def _drive(

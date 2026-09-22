@@ -134,6 +134,10 @@ class TailoredResume:
                 for g in self.selection.skills
             ],
             "unmatched_posting_tags": list(self.selection.unmatched_posting_tags),
+            "omitted_projects": [
+                {"role_id": role_id, "reason": reason}
+                for role_id, reason in self.selection.omitted_projects
+            ],
             "keyword_coverage": delta(self.coverage_before, self.coverage_after),
             "body_coverage": delta(self.body_before, self.body_after),
             "pages": self.page_count,
