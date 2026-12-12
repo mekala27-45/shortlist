@@ -875,7 +875,7 @@ def test_soffice_is_handed_a_profile_directory_that_does_not_exist_yet(
         return subprocess.CompletedProcess(command, 0, "", "")
 
     monkeypatch.setattr(pdf_module, "find_soffice", lambda: "/usr/bin/soffice")
-    monkeypatch.setattr(pdf_module.subprocess, "run", fake_run)
+    monkeypatch.setattr("shortlist.tailor.pdf.subprocess.run", fake_run)
 
     convert_to_pdf(docx, out_dir)
 
