@@ -28,6 +28,7 @@ dev = [
     "types-PyYAML>=6.0",
     "types-python-dateutil>=2.9",
     "testcontainers[postgres]>=4.8",
+    "time-machine>=2.15",
 ]
 
 [tool.ruff]

@@ -11,6 +11,7 @@ database tests skip with a message that says exactly what to set.
 
 from __future__ import annotations
 
+import datetime as dt
 import os
 import uuid
 from collections.abc import AsyncIterator, Iterator
@@ -19,6 +20,7 @@ from typing import Any
 
 import pytest
 import pytest_asyncio
+import time_machine
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlmodel import SQLModel
@@ -50,6 +52,20 @@ def private_config(name: str) -> Path:
         return example
     msg = f"neither {real.name} nor {example.name} exists in {CONFIG_DIR}"
     raise FileNotFoundError(msg)
+
+
+# The replayed fixtures were recorded in September 2026, and the filters judge
+# a posting's age against the clock. Left on the real clock, every recorded
+# posting crosses the 45 day limit a few weeks later and the suite fails for a
+# reason that has nothing to do with the code. Every test runs as of this date
+# instead, with the clock still ticking so durations and ordering stay real.
+RECORDED_AT = dt.datetime(2026, 9, 21, 12, 0, tzinfo=dt.UTC)
+
+
+@pytest.fixture(autouse=True)
+def _clock_at_recording() -> Iterator[None]:
+    with time_machine.travel(RECORDED_AT, tick=True):
+        yield
 
 
 _CONTAINER: Any = None

@@ -434,8 +434,20 @@ async def test_an_open_question_with_no_approved_answer_is_flagged(
 async def test_an_approved_answer_is_filled_rather_than_flagged(
     answers: AnswerSheet, library: AnswerLibrary, tmp_path: Path
 ) -> None:
-    """The other half, read from the library as Ajay has approved it now."""
-    result = await _drive("greenhouse", answers, library, tmp_path)
+    """The other half, built from a library with every answer approved.
+
+    Like the test above, this no longer leans on the state of
+    config/approved_answers.yaml. CI has only the shipped example, where the
+    answers are still unwritten, so reading it made this test pass on Ajay's
+    machine and fail everywhere else.
+    """
+    approved = AnswerLibrary(
+        tuple(
+            replace(entry, approved=True, answer=entry.answer or "An answer written for this test.")
+            for entry in library.entries
+        )
+    )
+    result = await _drive("greenhouse", answers, approved, tmp_path)
     assert not any("approved" in item.reason for item in result.attention)
 
 

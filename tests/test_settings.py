@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -100,7 +101,8 @@ def test_a_blank_path_setting_is_none_not_the_current_directory(name: str, blank
     setting is missing, which is the kind of failure nobody connects back to a
     blank line in a config file.
     """
-    assert getattr(Settings(**{name: blank}), name) is None
+    overrides: dict[str, Any] = {name: blank}
+    assert getattr(Settings(**overrides), name) is None
 
 
 def test_a_real_path_setting_still_survives(tmp_path: Path) -> None:

@@ -26,8 +26,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v7
         with:
           version: ${{ env.UV_VERSION }}
           enable-cache: true
@@ -40,12 +40,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v7
         with:
           version: ${{ env.UV_VERSION }}
           enable-cache: true
-      - run: uv sync --frozen
+      # The browser extra brings Playwright, which the fill driver imports. Without
+      # it mypy cannot find playwright.async_api and fails on the import alone.
+      - run: uv sync --frozen --extra browser
       - run: uv run ruff check packages tests scripts
       - run: uv run ruff format --check packages tests scripts
       - run: uv run mypy packages/shortlist-core/src tests scripts
@@ -76,7 +78,7 @@ jobs:
       SHORTLIST_DATABASE_URL: postgresql+asyncpg://shortlist:shortlist@localhost:5432/shortlist_test
       SHORTLIST_CONTACT_EMAIL: ci@example.com
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: install LibreOffice
         # The tailoring tests skip without it, and the one that must never skip
         # is test_tailoring_never_invents_content. A guard that quietly stops
@@ -85,11 +87,20 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends libreoffice-writer fonts-crosextra-carlito
           soffice --version
-      - uses: astral-sh/setup-uv@v5
+      - uses: astral-sh/setup-uv@v7
         with:
           version: ${{ env.UV_VERSION }}
           enable-cache: true
       - run: uv sync --frozen --extra browser
+      - name: use the shipped examples for the four private config files
+        # candidate, profile, master_resume and approved_answers are about a
+        # person and are gitignored, so CI has only the .example.yaml of each.
+        # The pipeline reads the real names, so the examples stand in for them.
+        run: |
+          for f in config/*.example.yaml; do
+            real="${f%.example.yaml}.yaml"
+            [ -e "$real" ] || cp "$f" "$real"
+          done
       - name: install Chromium for the fill driver tests
         # The driver tests skip without a browser, and a skipped driver test is
         # a green build that proved nothing about the one rule that matters.
@@ -118,7 +129,7 @@ jobs:
           uv run pytest tests/test_browser.py -q --no-header -k workday | tee /tmp/wd.txt
           grep -qv "skipped" /tmp/wd.txt
       - run: uv run pytest -q --cov --cov-report=xml --cov-report=term
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: coverage
